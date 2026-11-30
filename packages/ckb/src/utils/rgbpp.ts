@@ -354,7 +354,7 @@ export const isRgbppCapacitySufficientForChange = (
  * When vendorCellDeps is provided, this indicates offline mode, which means cellDeps and compatible xUDT Type Scripts will not be fetched through network requests
  */
 export const isOfflineMode = (vendorCellDeps: CellDepsObject | undefined) => {
-  return vendorCellDeps === undefined;
+  return vendorCellDeps !== undefined;
 };
 
 /**
