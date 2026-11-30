@@ -153,6 +153,7 @@ export async function buildRgbppTransferAllTxs(params: RgbppTransferAllTxsParams
       transferAmount: xudtAmount,
       rgbppLockArgsList: lockArgsList,
       btcTestnetType: params.btc.testnetType,
+      vendorCellDeps: params.ckb.vendorCellDeps,
       isMainnet,
     });
 
@@ -230,6 +231,7 @@ export async function buildRgbppTransferAllTxs(params: RgbppTransferAllTxsParams
       utxo: utxoMap.get(utxoId)!,
       cells: cellsMap.get(utxoId)!,
     })),
+    isOffline,
   );
   return {
     transactions: transactionGroups,

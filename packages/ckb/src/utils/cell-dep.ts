@@ -212,10 +212,12 @@ const GITHUB_STATIC_COMPATIBLE_XUDT_URL =
  * Alternatively, the compatible tokens can also be fetched from the static list only when offline mode is enabled.
  */
 export class CompatibleXUDTRegistry {
-  private static cache: CKBComponents.Script[] = [];
-  private static lastFetchTime: number = 0;
+  // The last list successfully loaded, with the source it was loaded from. An empty list is a valid list.
+  private static cache?: { sourceKey: string; scripts: CKBComponents.Script[]; fetchedAt: number };
   private static CACHE_DURATION = 3 * 60 * 1000; // 3 minutes ([about 24 CKB blocks](https://docs-old.nervos.org/docs/essays/tx-confirmation))
   private static xudtUrl = STATIC_COMPATIBLE_XUDT_URL;
+  // The in-flight refresh for each source, so concurrent callers share one round of requests
+  private static pendingRefreshes = new Map<string, Promise<void>>();
 
   // If you want to get the latest compatible xUDT list, CompatibleXUDTRegistry.refreshCache should be called first
   static getCompatibleTokens(offline?: boolean): CKBComponents.Script[] {
@@ -223,44 +225,83 @@ export class CompatibleXUDTRegistry {
       return COMPATIBLE_XUDT_TYPE_SCRIPTS;
     }
 
-    const now = Date.now();
-    if (this.cache.length === 0 || now - this.lastFetchTime > this.CACHE_DURATION) {
+    // Only reuse a list loaded from the currently selected source
+    const cache = this.cache?.sourceKey === this.sourceKeyOf(this.xudtUrl) ? this.cache : undefined;
+    if (!cache || Date.now() - cache.fetchedAt > this.CACHE_DURATION) {
       this.refreshCache(this.xudtUrl);
     }
-    return this.cache.length > 0 ? this.cache : COMPATIBLE_XUDT_TYPE_SCRIPTS;
+    return cache ? cache.scripts : COMPATIBLE_XUDT_TYPE_SCRIPTS;
   }
 
   /**
-   * Refreshes the cache by fetching data from the provided URL or a default URL.
+   * Refreshes the cache by fetching the compatible xUDT list.
    *
-   * This method attempts to fetch data from the provided URL or a default URL
-   * using `Promise.any` to handle multiple potential sources. If the fetch is
-   * successful, it updates the cache with the fetched data and sets the last
-   * fetch time to the current timestamp.
+   * Without a URL (or with one of the built-in URLs), the built-in sources
+   * (typeid-contract-cell-deps.rgbpp.com and GitHub) are requested concurrently via `Promise.any`, and the
+   * first response that is a valid compatible xUDT list is used. With a custom URL, only that URL is requested.
+   * If the fetch is successful, it caches the fetched list (an empty list included) together with
+   * its source and the fetch time. `getCompatibleTokens` only reuses a list loaded from the currently
+   * selected source, and falls back to the static list until that source has loaded successfully.
+   * While a refresh of the same source is in flight, later calls reuse it instead
+   * of sending new requests. A response that arrives after another source has been
+   * selected is discarded.
    *
-   * @param url - An optional URL to fetch data from. If not provided, a default
-   * URL (`STATIC_CELL_DEPS_JSON_URL`) will be used.
+   * @param url - An optional custom URL to fetch data from. If not provided,
+   * the built-in sources are used.
    * @returns A promise that resolves when the cache has been refreshed.
    */
-  static async refreshCache(url?: string): Promise<void> {
+  static refreshCache(url?: string): Promise<void> {
     this.xudtUrl = url ?? STATIC_COMPATIBLE_XUDT_URL;
-    const isExternal = url !== STATIC_COMPATIBLE_XUDT_URL && url !== GITHUB_STATIC_COMPATIBLE_XUDT_URL;
+    const sourceKey = this.sourceKeyOf(this.xudtUrl);
+
+    const pending = this.pendingRefreshes.get(sourceKey);
+    if (pending) {
+      return pending;
+    }
+    const refresh = this.fetchCompatibleTokens(sourceKey).finally(() => {
+      this.pendingRefreshes.delete(sourceKey);
+    });
+    this.pendingRefreshes.set(sourceKey, refresh);
+    return refresh;
+  }
+
+  // Both built-in URLs request the same pair of sources, so they share one source key
+  private static sourceKeyOf(url: string): string {
+    const isBuiltIn = url === STATIC_COMPATIBLE_XUDT_URL || url === GITHUB_STATIC_COMPATIBLE_XUDT_URL;
+    return isBuiltIn ? STATIC_COMPATIBLE_XUDT_URL : url;
+  }
+
+  private static async fetchCompatibleTokens(sourceKey: string): Promise<void> {
     try {
-      const response = await (isExternal
-        ? request(this.xudtUrl)
-        : Promise.any([request(this.xudtUrl), request(GITHUB_STATIC_COMPATIBLE_XUDT_URL)]));
-      if (response && response.data) {
-        const xudtList = response.data as { codeHash: string }[];
-        this.cache = xudtList.map((xudt) => {
-          return {
-            codeHash: xudt.codeHash,
-            hashType: 'type',
-          } as CKBComponents.Script;
-        });
+      const scripts = await (sourceKey === STATIC_COMPATIBLE_XUDT_URL
+        ? Promise.any([
+            requestCompatibleXudtList(STATIC_COMPATIBLE_XUDT_URL),
+            requestCompatibleXudtList(GITHUB_STATIC_COMPATIBLE_XUDT_URL),
+          ])
+        : requestCompatibleXudtList(sourceKey));
+      // Discard the response if another source has been selected since this refresh started
+      if (this.sourceKeyOf(this.xudtUrl) !== sourceKey) {
+        return;
       }
-      this.lastFetchTime = Date.now();
+      this.cache = { sourceKey, scripts, fetchedAt: Date.now() };
     } catch (error) {
       // console.error(error)
     }
   }
 }
+
+const isHash = (value: unknown): value is string => typeof value === 'string' && /^0x[0-9a-fA-F]{64}$/.test(value);
+
+/**
+ * Fetches a compatible xUDT list and rejects unless the response is a list of entries with a valid `codeHash`,
+ * so `Promise.any` skips an invalid response (e.g. an HTML error page served with HTTP 200) from one source.
+ */
+const requestCompatibleXudtList = async (url: string): Promise<CKBComponents.Script[]> => {
+  const { data } = await request(url);
+  if (!Array.isArray(data) || !data.every((xudt) => isHash(xudt?.codeHash))) {
+    throw new Error(`Invalid compatible xUDT list from ${url}`);
+  }
+  return data.map(
+    (xudt: { codeHash: string }) => ({ codeHash: xudt.codeHash, hashType: 'type' }) as CKBComponents.Script,
+  );
+};

@@ -19,8 +19,9 @@ const leapRusdFromCkbToBtc = async ({
   const toRgbppLockArgs = buildRgbppLockArgs(outIndex, btcTxId);
 
   // Refresh the cache by fetching the latest compatible xUDT list from the specified URL.
-  // The default URL is:
-  // https://raw.githubusercontent.com/utxostack/typeid-contract-cell-deps/main/compatible-udt.json
+  // By default, the following built-in sources are requested concurrently:
+  // https://typeid-contract-cell-deps.rgbpp.com/compatible-udt.json
+  // https://raw.githubusercontent.com/RGBPlusPlus/typeid-contract-cell-deps/main/compatible-udt.json
   // You can set your own trusted URL to fetch the compatible xUDT list.
   // await CompatibleXUDTRegistry.refreshCache("https://your-own-trusted-compatible-xudt-url");
   await CompatibleXUDTRegistry.refreshCache();
