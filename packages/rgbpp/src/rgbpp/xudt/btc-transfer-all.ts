@@ -99,7 +99,10 @@ export async function buildRgbppTransferAllTxs(params: RgbppTransferAllTxsParams
         }
         const utxo = utxoMap.get(utxoId);
         const hasUnsupportedTypeCell = cells.some((cell) => {
-          return cell.cellOutput.type && !isUDTTypeSupported(cell.cellOutput.type, isMainnet, isOffline);
+          return (
+            cell.cellOutput.type &&
+            !isUDTTypeSupported(cell.cellOutput.type, isMainnet, isOffline, params.ckb.vendorCellDeps)
+          );
         });
         if (!utxo || !cells || cells.length > maxRgbppCellsPerCkbTx || hasUnsupportedTypeCell) {
           invalidUtxoIds.add(utxoId);
@@ -137,6 +140,7 @@ export async function buildRgbppTransferAllTxs(params: RgbppTransferAllTxsParams
         cells: cellsMap.get(group.id)!,
       })),
       isOffline,
+      params.ckb.vendorCellDeps,
     );
 
     // Props for constructing CKB_VTX
@@ -232,6 +236,7 @@ export async function buildRgbppTransferAllTxs(params: RgbppTransferAllTxsParams
       cells: cellsMap.get(utxoId)!,
     })),
     isOffline,
+    params.ckb.vendorCellDeps,
   );
   return {
     transactions: transactionGroups,

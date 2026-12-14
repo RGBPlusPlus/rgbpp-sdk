@@ -1,6 +1,6 @@
 import { Cell } from '@ckb-lumos/base';
 import { Utxo, encodeUtxoId } from '@rgbpp-sdk/btc';
-import { leToU128, encodeCellId, isUDTTypeSupported } from '@rgbpp-sdk/ckb';
+import { leToU128, encodeCellId, isUDTTypeSupported, CellDepsObject } from '@rgbpp-sdk/ckb';
 
 export interface AssetGroup {
   utxo: Utxo;
@@ -35,7 +35,7 @@ export class AssetSummarizer {
 
   constructor(public isMainnet: boolean) {}
 
-  addGroup(utxo: Utxo, cells: Cell[], offline: boolean = false): AssetGroupSummary {
+  addGroup(utxo: Utxo, cells: Cell[], offline: boolean = false, vendorCellDeps?: CellDepsObject): AssetGroupSummary {
     const utxoId = encodeUtxoId(utxo.txid, utxo.vout);
 
     const cellIds: string[] = [];
@@ -45,7 +45,8 @@ export class AssetSummarizer {
       const cellId = encodeCellId(cell.outPoint!.txHash, cell.outPoint!.index);
       cellIds.push(cellId);
 
-      const isXudt = !!cell.cellOutput.type && isUDTTypeSupported(cell.cellOutput.type, this.isMainnet, offline);
+      const isXudt =
+        !!cell.cellOutput.type && isUDTTypeSupported(cell.cellOutput.type, this.isMainnet, offline, vendorCellDeps);
       if (isXudt) {
         // If the cell type is a supported xUDT type, record its asset information
         const xudtTypeArgs = cell.cellOutput.type?.args ?? 'empty';
@@ -77,8 +78,8 @@ export class AssetSummarizer {
     return result;
   }
 
-  addGroups(groups: AssetGroup[], offline: boolean = false): TransactionGroupSummary {
-    const groupResults = groups.map((group) => this.addGroup(group.utxo, group.cells, offline));
+  addGroups(groups: AssetGroup[], offline: boolean = false, vendorCellDeps?: CellDepsObject): TransactionGroupSummary {
+    const groupResults = groups.map((group) => this.addGroup(group.utxo, group.cells, offline, vendorCellDeps));
     return this.summarizeGroups(groupResults);
   }
 

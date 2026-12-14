@@ -315,6 +315,7 @@ export const throwErrorWhenRgbppCellsInvalid = (
   xudtTypeBytes: Hex,
   isMainnet: boolean,
   isOffline?: boolean,
+  vendorCellDeps?: CellDepsObject,
 ) => {
   if (!cells || cells.length === 0) {
     throw new NoRgbppLiveCellError('No rgbpp cells found with the rgbpp lock args');
@@ -325,7 +326,7 @@ export const throwErrorWhenRgbppCellsInvalid = (
   }
 
   const isUDTTypeNotSupported = typeCells.some(
-    (cell) => cell.output.type && !isUDTTypeSupported(cell.output.type, isMainnet, isOffline),
+    (cell) => cell.output.type && !isUDTTypeSupported(cell.output.type, isMainnet, isOffline, vendorCellDeps),
   );
   if (isUDTTypeNotSupported) {
     throw new RgbppUtxoBindMultiTypeAssetsError(

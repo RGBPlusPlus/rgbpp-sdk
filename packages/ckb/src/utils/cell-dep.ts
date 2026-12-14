@@ -209,7 +209,7 @@ const GITHUB_STATIC_COMPATIBLE_XUDT_URL =
 /**
  * The `CompatibleXUDTRegistry` class is responsible for managing a cache of compatible XUDT (eXtensible User-Defined Token) scripts.
  * It fetches and caches the compatible tokens from specified URLs and refreshes the cache periodically.
- * Alternatively, the compatible tokens can also be fetched from the static list only when offline mode is enabled.
+ * In offline mode, the static list plus the xUDTs in `vendorCellDeps.compatibleXudt` is used, without requests.
  */
 export class CompatibleXUDTRegistry {
   // The last list successfully loaded, with the source it was loaded from. An empty list is a valid list.
@@ -220,9 +220,10 @@ export class CompatibleXUDTRegistry {
   private static pendingRefreshes = new Map<string, Promise<void>>();
 
   // If you want to get the latest compatible xUDT list, CompatibleXUDTRegistry.refreshCache should be called first
-  static getCompatibleTokens(offline?: boolean): CKBComponents.Script[] {
+  // Offline: no request, and the xUDTs the caller provides cell deps for in vendorCellDeps.compatibleXudt are also supported.
+  static getCompatibleTokens(offline?: boolean, vendorCellDeps?: CellDepsObject): CKBComponents.Script[] {
     if (offline) {
-      return COMPATIBLE_XUDT_TYPE_SCRIPTS;
+      return withVendorCompatibleXudts(COMPATIBLE_XUDT_TYPE_SCRIPTS, vendorCellDeps);
     }
 
     // Only reuse a list loaded from the currently selected source
@@ -291,6 +292,18 @@ export class CompatibleXUDTRegistry {
 }
 
 const isHash = (value: unknown): value is string => typeof value === 'string' && /^0x[0-9a-fA-F]{64}$/.test(value);
+
+// Appends the code hashes in vendorCellDeps.compatibleXudt that are not in the list yet
+const withVendorCompatibleXudts = (
+  scripts: CKBComponents.Script[],
+  vendorCellDeps?: CellDepsObject,
+): CKBComponents.Script[] => {
+  const known = new Set(scripts.map((script) => script.codeHash.toLowerCase()));
+  const approved = Object.keys(vendorCellDeps?.compatibleXudt ?? {})
+    .filter((codeHash) => isHash(codeHash) && !known.has(codeHash.toLowerCase()))
+    .map((codeHash) => ({ codeHash, hashType: 'type' }) as CKBComponents.Script);
+  return approved.length > 0 ? [...scripts, ...approved] : scripts;
+};
 
 /**
  * Fetches a compatible xUDT list and rejects unless the response is a list of entries with a valid `codeHash`,

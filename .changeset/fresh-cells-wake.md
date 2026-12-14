@@ -9,4 +9,4 @@ fix: `CompatibleXUDTRegistry.refreshCache()` without a URL now requests both bui
 
 fix: `buildRgbppTransferAllTxs()` now passes `ckb.vendorCellDeps` through when building the CKB virtual transactions, and summarizes excluded assets with the same offline mode
 
-fix: `isOfflineMode()` now returns `true` only when `vendorCellDeps` is provided, as documented, so offline mode no longer requests the compatible xUDT registry
+fix: `isOfflineMode()` now returns `true` only when `vendorCellDeps` is provided, as documented, so offline mode no longer requests the compatible xUDT registry. Offline, the xUDTs in `vendorCellDeps.compatibleXudt` are supported besides the built-in list, so custom xUDTs keep working; the support checks take an optional `vendorCellDeps` argument for this

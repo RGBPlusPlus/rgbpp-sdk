@@ -5,6 +5,10 @@ import { isUDTTypeSupported } from './ckb-tx';
 import { genBtcTimeLockArgs, isOfflineMode } from './rgbpp';
 import { COMPATIBLE_XUDT_TYPE_SCRIPTS, getBtcTimeLockScript, getXudtTypeScript } from '../constants';
 import { buildBtcTimeCellsSpentTx } from '../rgbpp/btc-time';
+import { genBtcTransferCkbVirtualTx } from '../rgbpp/btc-transfer';
+import { Collector } from '../collector';
+import { TypeAssetNotSupportedError } from '../error';
+import { serializeScript } from '@nervosnetwork/ckb-sdk-utils';
 import { IndexerCell } from '../types';
 import { BtcAssetsApi } from '@rgbpp-sdk/service';
 
@@ -277,5 +281,79 @@ describe('isOfflineMode', () => {
     // A cold cache falls back to the static list while it is refreshed in the background
     expect(isUDTTypeSupported(compatibleXudtType, false, isOfflineMode(undefined))).toBe(true);
     expect(requestedUrls()).toEqual(expect.arrayContaining([STATIC_URL, GITHUB_URL]));
+  });
+});
+
+describe('CompatibleXUDTRegistry in offline mode', () => {
+  const customXudtType: CKBComponents.Script = {
+    codeHash: CUSTOM_CODE_HASH,
+    hashType: 'type',
+    args: `0x${'00'.repeat(32)}`,
+  };
+  const customXudtDep: CKBComponents.CellDep = {
+    outPoint: { txHash: `0x${'44'.repeat(32)}`, index: '0x0' },
+    depType: 'code',
+  };
+  // Providing a cell dep for the custom xUDT approves it
+  const approvingVendorCellDeps = {
+    compatibleXudt: { [CUSTOM_CODE_HASH]: customXudtDep },
+  } as unknown as CellDepsObject;
+  const vendorCellDeps = { compatibleXudt: {} } as unknown as CellDepsObject;
+
+  it('supports a custom xUDT listed in vendorCellDeps.compatibleXudt, without network requests', () => {
+    vi.mocked(axios.get).mockResolvedValue({ data: [{ codeHash: CUSTOM_CODE_HASH }] });
+
+    const offline = isOfflineMode(approvingVendorCellDeps);
+    expect(isUDTTypeSupported(customXudtType, false, offline, approvingVendorCellDeps)).toBe(true);
+    expect(CompatibleXUDTRegistry.getCompatibleTokens(offline, approvingVendorCellDeps)).toEqual([
+      ...COMPATIBLE_XUDT_TYPE_SCRIPTS,
+      { codeHash: CUSTOM_CODE_HASH, hashType: 'type' },
+    ]);
+    expect(requestedUrls()).toHaveLength(0);
+  });
+
+  it('keeps the built-in compatible xUDTs supported offline', () => {
+    // RUSD Testnet, a compatible xUDT in the static list
+    const rusdType = { ...COMPATIBLE_XUDT_TYPE_SCRIPTS[1], args: `0x${'00'.repeat(32)}` };
+    expect(isUDTTypeSupported(rusdType, false, true, approvingVendorCellDeps)).toBe(true);
+    expect(isUDTTypeSupported(rusdType, false, true, vendorCellDeps)).toBe(true);
+  });
+
+  it('does not use a registry list loaded earlier, so only the caller-approved list decides offline', async () => {
+    vi.mocked(axios.get).mockResolvedValue({ data: [{ codeHash: CUSTOM_CODE_HASH }] });
+    await CompatibleXUDTRegistry.refreshCache(CUSTOM_URL);
+    vi.mocked(axios.get).mockClear();
+
+    expect(isUDTTypeSupported(customXudtType, false, isOfflineMode(vendorCellDeps), vendorCellDeps)).toBe(false);
+    expect(CompatibleXUDTRegistry.getCompatibleTokens(true, vendorCellDeps)).toEqual(COMPATIBLE_XUDT_TYPE_SCRIPTS);
+    expect(requestedUrls()).toHaveLength(0);
+  });
+
+  it('ignores vendorCellDeps.compatibleXudt keys that are not code hashes', () => {
+    const malformed = { compatibleXudt: { '0x1234': customXudtDep } } as unknown as CellDepsObject;
+    expect(CompatibleXUDTRegistry.getCompatibleTokens(true, malformed)).toEqual(COMPATIBLE_XUDT_TYPE_SCRIPTS);
+  });
+
+  describe('genBtcTransferCkbVirtualTx', () => {
+    // Reaching the collector means the type check passed
+    const reachedCollector = new Error('reached collector');
+    const build = (deps: CellDepsObject) =>
+      genBtcTransferCkbVirtualTx({
+        collector: { getCells: vi.fn().mockRejectedValue(reachedCollector) } as unknown as Collector,
+        xudtTypeBytes: serializeScript(customXudtType),
+        rgbppLockArgsList: [`0x01000000${'00'.repeat(32)}`],
+        transferAmount: BigInt(1),
+        isMainnet: false,
+        vendorCellDeps: deps,
+      });
+
+    it('accepts a custom xUDT whose cell dep the caller provides', async () => {
+      await expect(build(approvingVendorCellDeps)).rejects.toBe(reachedCollector);
+      expect(requestedUrls()).toHaveLength(0);
+    });
+
+    it('rejects a custom xUDT the caller does not provide a cell dep for', async () => {
+      await expect(build(vendorCellDeps)).rejects.toBeInstanceOf(TypeAssetNotSupportedError);
+    });
   });
 });

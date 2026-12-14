@@ -40,7 +40,7 @@ export const genCkbJumpBtcVirtualTx = async ({
 }: CkbJumpBtcVirtualTxParams): Promise<CKBComponents.RawTransaction> => {
   const isMainnet = fromCkbAddress.startsWith('ckb');
   const xudtType = blockchain.Script.unpack(xudtTypeBytes) as CKBComponents.Script;
-  if (!isTypeAssetSupported(xudtType, isMainnet, isOfflineMode(vendorCellDeps))) {
+  if (!isTypeAssetSupported(xudtType, isMainnet, isOfflineMode(vendorCellDeps), vendorCellDeps)) {
     throw new TypeAssetNotSupportedError('The type script asset is not supported now');
   }
 
@@ -157,7 +157,7 @@ export const genCkbBatchJumpBtcVirtualTx = async ({
 }: CkbBatchJumpBtcVirtualTxParams): Promise<CKBComponents.RawTransaction> => {
   const isMainnet = fromCkbAddress.startsWith('ckb');
   const xudtType = blockchain.Script.unpack(xudtTypeBytes) as CKBComponents.Script;
-  if (!isTypeAssetSupported(xudtType, isMainnet, isOfflineMode(vendorCellDeps))) {
+  if (!isTypeAssetSupported(xudtType, isMainnet, isOfflineMode(vendorCellDeps), vendorCellDeps)) {
     throw new TypeAssetNotSupportedError('The type script asset is not supported now');
   }
 

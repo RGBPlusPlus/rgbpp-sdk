@@ -7,6 +7,7 @@ import {
   getUniqueTypeDep,
   getUtxoAirdropBadgeTypeDep,
   getXudtDep,
+  getXudtTypeScript,
 } from '@rgbpp-sdk/ckb';
 import { bytes } from '@ckb-lumos/codec';
 import { blockchain } from '@ckb-lumos/base';
@@ -39,6 +40,22 @@ const PINNED_CELL_DEPS: CellDepsObject = {
   compatibleXudt: {},
 };
 
+// Deep-copies `value`, replacing `from` with `to` in every string (the mocked data has BigInts, so no JSON)
+const replaceInStrings = <T>(value: T, from: string, to: string): T => {
+  if (typeof value === 'string') {
+    return value.replaceAll(from, to) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => replaceInStrings(item, from, to)) as T;
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key.replaceAll(from, to), replaceInStrings(item, from, to)]),
+    ) as T;
+  }
+  return value;
+};
+
 describe('RgbppXudt', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -52,37 +69,41 @@ describe('RgbppXudt', () => {
     // The recipient account (bob), also the sponsor to pay for the transfer transactions on BTC
     // The target XUDT, transferring all this type of asset from alice to bob
     const alice = mocked.sender;
-    const bob = mocked.receiver;
     const xudtTypeArgs = mocked.xudtTypeArgs;
 
-    const buildTransferAll = async (vendorCellDeps: CellDepsObject) => {
+    const buildTransferAll = async (
+      vendorCellDeps: CellDepsObject,
+      data: typeof mocked = mocked,
+      compatibleXudtTypeScript?: CKBComponents.Script,
+    ) => {
+      const { sender, receiver } = data;
       // Mock service responses
       vi.spyOn(btcSource, 'getUtxo').mockImplementation((txid: string, vout: number) => {
         const utxoId = encodeUtxoId(txid, vout);
-        if (alice.utxosByUtxoId[utxoId]) {
-          return Promise.resolve(alice.utxosByUtxoId[utxoId]);
+        if (sender.utxosByUtxoId[utxoId]) {
+          return Promise.resolve(sender.utxosByUtxoId[utxoId]);
         }
         return Promise.resolve(undefined);
       });
       vi.spyOn(btcSource.service, 'getBtcUtxos').mockImplementation((address: string) => {
-        if (address === alice.account.address) {
-          return Promise.resolve(alice.btcUtxos);
+        if (address === sender.account.address) {
+          return Promise.resolve(sender.btcUtxos);
         }
-        if (address === bob.account.address) {
-          return Promise.resolve(bob.btcUtxos);
+        if (address === receiver.account.address) {
+          return Promise.resolve(receiver.btcUtxos);
         }
         return Promise.resolve([]);
       });
       vi.spyOn(btcSource.service, 'getRgbppAssetsByBtcAddress').mockImplementation((address: string) => {
-        if (address === alice.account.address) {
-          return Promise.resolve(alice.rgbppCells);
+        if (address === sender.account.address) {
+          return Promise.resolve(sender.rgbppCells);
         }
         return Promise.resolve([]);
       });
       vi.spyOn(btcSource.service, 'getRgbppAssetsByBtcUtxo').mockImplementation((txid, vout) => {
         const utxoId = encodeUtxoId(txid, vout);
-        if (alice.rgbppCellsByUtxoId[utxoId]) {
-          return Promise.resolve(alice.rgbppCellsByUtxoId[utxoId]);
+        if (sender.rgbppCellsByUtxoId[utxoId]) {
+          return Promise.resolve(sender.rgbppCellsByUtxoId[utxoId]);
         }
         return Promise.resolve([]);
       });
@@ -91,14 +112,14 @@ describe('RgbppXudt', () => {
           return Promise.resolve([]);
         }
         const lockHash = bytes.hexify(blockchain.Script.pack(lock));
-        if (alice.rgbppCellsByLockHash[lockHash]) {
-          return Promise.resolve(alice.rgbppCellsByLockHash[lockHash]);
+        if (sender.rgbppCellsByLockHash[lockHash]) {
+          return Promise.resolve(sender.rgbppCellsByLockHash[lockHash]);
         }
         return Promise.resolve([]);
       });
       vi.spyOn(ckbCollector, 'getLiveCells').mockImplementation((outPoints) => {
         const outPointsString = btoa(JSON.stringify(outPoints));
-        for (const record of alice.liveCellsByOutPoints) {
+        for (const record of sender.liveCellsByOutPoints) {
           const aliceOutPointsString = btoa(JSON.stringify(record.outPoints));
           if (outPointsString === aliceOutPointsString) {
             return Promise.resolve(record.liveCells);
@@ -108,7 +129,7 @@ describe('RgbppXudt', () => {
       });
       vi.spyOn(ckbCollector, 'getLiveCell').mockImplementation((outPoint) => {
         const outPointsString = JSON.stringify(outPoint);
-        return Promise.resolve(alice.liveCellByOutPoint[outPointsString]);
+        return Promise.resolve(sender.liveCellByOutPoint[outPointsString]);
       });
       // The recorded PSBTs contain no paymaster output
       vi.spyOn(btcSource, 'getPaymasterOutput').mockResolvedValue(undefined);
@@ -119,15 +140,16 @@ describe('RgbppXudt', () => {
           xudtTypeArgs,
           collector: ckbCollector,
           vendorCellDeps,
+          compatibleXudtTypeScript,
         },
         btc: {
-          assetAddresses: [alice.account.address],
-          fromAddress: bob.account.address,
-          toAddress: bob.account.address,
+          assetAddresses: [sender.account.address],
+          fromAddress: receiver.account.address,
+          toAddress: receiver.account.address,
           dataSource: btcSource,
           feeRate: 1,
           pubkeyMap: {
-            [alice.account.address]: alice.account.pubkey,
+            [sender.account.address]: sender.account.pubkey,
           },
         },
         isMainnet,
@@ -171,6 +193,33 @@ describe('RgbppXudt', () => {
         expect(cellDeps).toContainEqual({ ...customRgbppDep, outPoint: { ...customRgbppDep.outPoint, index: '0x1' } });
         expect(cellDeps.map((dep) => dep.outPoint?.txHash)).not.toContain(getRgbppLockDep(isMainnet).outPoint?.txHash);
       }
+    }, 0);
+    it('includes a custom xUDT only when the caller approves it in vendorCellDeps.compatibleXudt', async () => {
+      // The same assets under a custom xUDT script
+      const customCodeHash = `0x${'cd'.repeat(32)}`;
+      const customData = replaceInStrings(mocked, getXudtTypeScript(isMainnet).codeHash, customCodeHash);
+      const customXudtType: CKBComponents.Script = { codeHash: customCodeHash, hashType: 'type', args: xudtTypeArgs };
+      const customXudtDep: CKBComponents.CellDep = {
+        outPoint: { txHash: `0x${'ef'.repeat(32)}`, index: '0x0' },
+        depType: 'code',
+      };
+
+      const approved = await buildTransferAll(
+        { ...PINNED_CELL_DEPS, compatibleXudt: { [customCodeHash]: customXudtDep } },
+        customData,
+        customXudtType,
+      );
+      expect(approved.summary.included.xudtAssets[xudtTypeArgs].cellCount).toEqual(50);
+      expect(approved.summary.excluded.xudtAssets[xudtTypeArgs].cellCount).toEqual(41);
+      expect(approved.transactions).toHaveLength(2);
+      for (const group of approved.transactions) {
+        expect(group.ckb.virtualTxResult.ckbRawTx.cellDeps).toContainEqual(customXudtDep);
+      }
+
+      // Not approved: every UTXO holding it is excluded
+      const notApproved = await buildTransferAll(PINNED_CELL_DEPS, customData, customXudtType);
+      expect(notApproved.transactions).toHaveLength(0);
+      expect(notApproved.summary.included.xudtAssets).not.toHaveProperty(xudtTypeArgs);
     }, 0);
     it('Sign P2WPKH/P2TR inputs and send transactions', async () => {
       const SEND_TX_GROUPS = false;

@@ -25,7 +25,7 @@ import { Hex, IndexerCell, RgbppTokenInfo } from '../types';
 import { encodeRgbppTokenInfo, genBtcTimeLockScript } from './rgbpp';
 import { Collector } from '../collector';
 import { NoLiveCellError } from '../error';
-import { CompatibleXUDTRegistry } from './cell-dep';
+import { CellDepsObject, CompatibleXUDTRegistry } from './cell-dep';
 
 export { serializeScript };
 
@@ -62,10 +62,15 @@ export const isTokenMetadataType = (type: CKBComponents.Script, isMainnet: boole
  *
  * @param type - The UDT type script to check for compatibility.
  * @param offline - Whether to use the offline mode.
+ * @param vendorCellDeps - In offline mode, the xUDTs in its `compatibleXudt` are also supported.
  * @returns A boolean indicating whether the provided UDT type script is supported.
  */
-export const isCompatibleUDTTypesSupported = (type: CKBComponents.Script, offline?: boolean): boolean => {
-  const compatibleList = CompatibleXUDTRegistry.getCompatibleTokens(offline);
+export const isCompatibleUDTTypesSupported = (
+  type: CKBComponents.Script,
+  offline?: boolean,
+  vendorCellDeps?: CellDepsObject,
+): boolean => {
+  const compatibleList = CompatibleXUDTRegistry.getCompatibleTokens(offline, vendorCellDeps);
   const compatibleXudtTypeBytes = compatibleList.map((script) => serializeScript(script));
   const typeAsset = serializeScript({
     ...type,
@@ -83,8 +88,13 @@ export const isStandardUDTTypeSupported = (type: CKBComponents.Script, isMainnet
   return xudtType === typeAsset;
 };
 
-export const isUDTTypeSupported = (type: CKBComponents.Script, isMainnet: boolean, offline?: boolean): boolean => {
-  return isStandardUDTTypeSupported(type, isMainnet) || isCompatibleUDTTypesSupported(type, offline);
+export const isUDTTypeSupported = (
+  type: CKBComponents.Script,
+  isMainnet: boolean,
+  offline?: boolean,
+  vendorCellDeps?: CellDepsObject,
+): boolean => {
+  return isStandardUDTTypeSupported(type, isMainnet) || isCompatibleUDTTypesSupported(type, offline, vendorCellDeps);
 };
 
 export const isSporeTypeSupported = (type: CKBComponents.Script, isMainnet: boolean): boolean => {
@@ -105,8 +115,13 @@ export const isClusterSporeTypeSupported = (type: CKBComponents.Script, isMainne
   return isSporeTypeSupported(type, isMainnet) || clusterType === typeAsset;
 };
 
-export const isTypeAssetSupported = (type: CKBComponents.Script, isMainnet: boolean, offline?: boolean): boolean => {
-  return isUDTTypeSupported(type, isMainnet, offline) || isClusterSporeTypeSupported(type, isMainnet);
+export const isTypeAssetSupported = (
+  type: CKBComponents.Script,
+  isMainnet: boolean,
+  offline?: boolean,
+  vendorCellDeps?: CellDepsObject,
+): boolean => {
+  return isUDTTypeSupported(type, isMainnet, offline, vendorCellDeps) || isClusterSporeTypeSupported(type, isMainnet);
 };
 
 const CELL_CAPACITY_SIZE = 8;

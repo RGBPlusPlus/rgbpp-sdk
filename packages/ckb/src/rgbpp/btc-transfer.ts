@@ -70,7 +70,7 @@ export const genBtcTransferCkbVirtualTx = async ({
   const xudtType = blockchain.Script.unpack(xudtTypeBytes) as CKBComponents.Script;
   const isOffline = isOfflineMode(vendorCellDeps);
 
-  if (!isUDTTypeSupported(xudtType, isMainnet, isOffline)) {
+  if (!isUDTTypeSupported(xudtType, isMainnet, isOffline, vendorCellDeps)) {
     throw new TypeAssetNotSupportedError('The type script asset is not supported now');
   }
 
@@ -82,7 +82,7 @@ export const genBtcTransferCkbVirtualTx = async ({
   for await (const rgbppLock of rgbppLocks) {
     const cells = await collector.getCells({ lock: rgbppLock, isDataMustBeEmpty: false });
 
-    throwErrorWhenRgbppCellsInvalid(cells, xudtTypeBytes, isMainnet, isOffline);
+    throwErrorWhenRgbppCellsInvalid(cells, xudtTypeBytes, isMainnet, isOffline, vendorCellDeps);
 
     const targetCells = cells!.filter((cell) => isScriptEqual(cell.output.type!, xudtTypeBytes));
     const otherTypeCells = cells!.filter((cell) => !isScriptEqual(cell.output.type!, xudtTypeBytes));
@@ -272,7 +272,7 @@ export const genBtcBatchTransferCkbVirtualTx = async ({
 }: BtcBatchTransferVirtualTxParams): Promise<BtcBatchTransferVirtualTxResult> => {
   const xudtType = blockchain.Script.unpack(xudtTypeBytes) as CKBComponents.Script;
 
-  if (!isUDTTypeSupported(xudtType, isMainnet, isOfflineMode(vendorCellDeps))) {
+  if (!isUDTTypeSupported(xudtType, isMainnet, isOfflineMode(vendorCellDeps), vendorCellDeps)) {
     throw new TypeAssetNotSupportedError('The type script asset is not supported now');
   }
 
