@@ -31,6 +31,9 @@ export interface SpvProofEntry {
   proof: RgbppApiSpvProof;
 }
 
+// The offline data and the queries may write the same txid in different forms (case, 0x prefix)
+const normalizeTxid = (txid: string) => txid.replace(/^0x/i, '').toLowerCase();
+
 /*
  * The offline mode is currently suitable for scenarios where you prefer to manually provide transaction and UTXO data to build BTC transactions.
  * Note that the implemented methods are limited, and the default fee rate is set to 1 sat/vB. It is strongly recommended to provide a real-time
@@ -53,7 +56,7 @@ export class OfflineBtcAssetsDataSource extends BtcAssetsApi {
 
     this.txs = offlineData.txs.reduce(
       (acc, tx) => {
-        acc[tx.txid] = tx;
+        acc[normalizeTxid(tx.txid)] = tx;
         return acc;
       },
       {} as Record<string, BtcApiTransaction>,
@@ -77,11 +80,11 @@ export class OfflineBtcAssetsDataSource extends BtcAssetsApi {
   }
 
   private spvKey(txid: string, confirmations: number) {
-    return `${txid}:${confirmations}`;
+    return `${normalizeTxid(txid)}:${confirmations}`;
   }
 
   getBtcTransaction(txId: string): Promise<BtcApiTransaction> {
-    return Promise.resolve(this.txs[txId]);
+    return Promise.resolve(this.txs[normalizeTxid(txId)]);
   }
 
   getBtcUtxos(address: string, params?: BtcApiUtxoParams): Promise<BtcApiUtxo[]> {
@@ -145,7 +148,7 @@ export class OfflineBtcAssetsDataSource extends BtcAssetsApi {
     return Promise.reject(new OfflineBtcAssetsDataSourceError(ErrorCodes.OFFLINE_DATA_SOURCE_METHOD_NOT_AVAILABLE));
   }
 
-  getBtcBlockTransactionIdsByHash(blockHash: number) {
+  getBtcBlockTransactionIdsByHash(blockHash: string) {
     return Promise.reject(new OfflineBtcAssetsDataSourceError(ErrorCodes.OFFLINE_DATA_SOURCE_METHOD_NOT_AVAILABLE));
   }
 

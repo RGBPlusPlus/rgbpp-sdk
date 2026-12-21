@@ -171,7 +171,7 @@ interface BtcApis {
   getBtcBlockByHash(blockHash: string): Promise<BtcApiBlock>;
   getBtcBlockHeaderByHash(blockHash: string): Promise<BtcApiBlockHeader>;
   getBtcBlockHashByHeight(blockHeight: number): Promise<BtcApiBlockHash>;
-  getBtcBlockTransactionIdsByHash(blockHash: number): Promise<BtcApiBlockTransactionIds>;
+  getBtcBlockTransactionIdsByHash(blockHash: string): Promise<BtcApiBlockTransactionIds>;
   getBtcRecommendedFeeRates(): Promise<BtcApiRecommendedFeeRates>;
   getBtcBalance(address: string, params?: BtcApiBalanceParams): Promise<BtcApiBalance>;
   getBtcUtxos(address: string, params?: BtcApiUtxoParams): Promise<BtcApiUtxo[]>;
@@ -253,8 +253,9 @@ interface BtcApiUtxo {
   status: {
     confirmed: boolean;
     block_height: number;
-    block_hash: string;
-    block_time: number;
+    // The service may return only the block height of a confirmed UTXO
+    block_hash?: string;
+    block_time?: number;
   };
 }
 
