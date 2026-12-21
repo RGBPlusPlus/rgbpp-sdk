@@ -14,7 +14,7 @@ fix: `isOfflineMode()` now returns `true` only when `vendorCellDeps` is provided
 
 fix: The BTC transfer and BTC-to-CKB leap builders now add the cell deps of the non-target xUDT cells they preserve, and `fetchTypeIdCellDeps()` throws when a compatible xUDT has no cell dep instead of adding an empty one. `fetchTypeIdCellDeps()` also removes duplicates from the returned cell deps, e.g. when the standard xUDT and a compatible xUDT share a dep group
 
-fix: `buildRgbppTransferAllTxs()` now sums the amount to transfer by the full target type script, so another supported xUDT with the same type args is preserved instead of failing the transfer. The asset summaries have a new `xudtAssetsByType` field, keyed by the serialized type script (see `encodeXudtTypeKey()`), which keeps such xUDTs apart; `xudtAssets` is unchanged and still merges them by type args
+fix: `buildRgbppTransferAllTxs()` now sums the amount to transfer by the full target type script, so another supported xUDT with the same type args is preserved instead of failing the transfer. The asset summaries have a new `xudtAssetsByType` field, keyed by the serialized type script (see `encodeXudtTypeKey()`), which keeps such xUDTs apart. The field is optional in `TransactionGroupSummary`, so a summary made before it existed is still valid, and `buildRgbppTransferAllTxs()` returns `CompleteTransactionGroupSummary`, which always has it; `xudtAssets` is unchanged and still merges them by type args. `AssetSummarizer.summarizeGroups()` still accepts a group summary without `xudtAssetsByType` (made before the field existed), which is counted in `xudtAssets` only
 
 fix: `genBtcJumpCkbVirtualTx()` binds the non-target RGB++ cells it preserves to their own BTC outputs. The BTC time lock output was counted as a BTC output, so they were bound one output too far: to the BTC change output, or to the paymaster output when a paymaster cell is needed
 
@@ -38,7 +38,7 @@ fix: Out points are compared by a normalized key (`encodeOutPointKey()`: the tx 
 
 fix: `isRgbppLockCell()`, `isBtcTimeLockCell()` and `isRgbppLockOrBtcTimeLock()` ignore the case of the lock code hash, as `isScriptEqual()` does. A cell with an upper-case code hash was accepted by the CKB builders but not recognized as an RGB++ cell when building the BTC transaction, which then left out the BTC UTXO of that cell
 
-fix: `buildRgbppTransferAllTxs()` no longer fails when an excluded UTXO is not found on BTC anymore (e.g. already spent while the assets API still returns its cells); `AssetSummarizer.addGroups()` accepts a group by UTXO id, and `addGroupByUtxoId()` is added
+fix: `buildRgbppTransferAllTxs()` no longer fails when an excluded UTXO is not found on BTC anymore (e.g. already spent while the assets API still returns its cells); `AssetSummarizer.addGroups()` also accepts a group by UTXO id (`AssetGroupByUtxoId`; `AssetGroup` is unchanged), and `addGroupByUtxoId()` is added
 
 fix: The BTC transfer, batch transfer and BTC-to-CKB leap builders group the witnesses by the lock args ignoring their case, so the cells of one BTC UTXO get one witness placeholder
 

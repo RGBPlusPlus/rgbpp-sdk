@@ -104,15 +104,17 @@ export interface RgbppTransferAllTxsParams {
   isMainnet: boolean;
 }
 
-export interface RgbppTransferAllTxsResult {
-  transactions: RgbppTransferAllTxGroup[];
+// Summary is CompleteTransactionGroupSummary in what buildRgbppTransferAllTxs() returns.
+// By default it is TransactionGroupSummary, which a result made before xudtAssetsByType existed also fits
+export interface RgbppTransferAllTxsResult<Summary extends TransactionGroupSummary = TransactionGroupSummary> {
+  transactions: RgbppTransferAllTxGroup<Summary>[];
   summary: {
-    included: TransactionGroupSummary;
-    excluded: TransactionGroupSummary;
+    included: Summary;
+    excluded: Summary;
   };
 }
 
-export interface RgbppTransferAllTxGroup {
+export interface RgbppTransferAllTxGroup<Summary extends TransactionGroupSummary = TransactionGroupSummary> {
   ckb: {
     virtualTxResult: BaseCkbVirtualTxResult;
   };
@@ -121,5 +123,5 @@ export interface RgbppTransferAllTxGroup {
     feeRate: number;
     fee: number;
   };
-  summary: TransactionGroupSummary;
+  summary: Summary;
 }

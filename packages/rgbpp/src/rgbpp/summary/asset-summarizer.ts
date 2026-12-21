@@ -2,10 +2,25 @@ import { Cell, Script, blockchain } from '@ckb-lumos/base';
 import { bytes } from '@ckb-lumos/codec';
 import { Utxo, encodeUtxoId } from '@rgbpp-sdk/btc';
 import { leToU128, encodeCellId, isUDTTypeSupported, CellDepsObject } from '@rgbpp-sdk/ckb';
+import { RgbppError, RgbppErrorCodes } from '../error';
 
-// A UTXO with its cells. Give the UTXO id instead of the UTXO when the UTXO itself is not available,
+// A UTXO with its cells
+export interface AssetGroup {
+  utxo: Utxo;
+  cells: Cell[];
+}
+
+// The cells of a UTXO that is given by its ID, when the UTXO itself is not available,
 // e.g. when it is already spent on BTC
-export type AssetGroup = { utxo: Utxo; cells: Cell[] } | { utxoId: string; cells: Cell[] };
+export interface AssetGroupByUtxoId {
+  utxoId: string;
+  cells: Cell[];
+}
+
+// What addGroups() accepts: a group in either form. The field of the other form may be there too
+export type AssetGroupInput =
+  | (AssetGroup & { utxoId?: string | undefined })
+  | (AssetGroupByUtxoId & { utxo?: Utxo | undefined });
 
 export interface XudtAssetSummary {
   amount: bigint;
@@ -24,8 +39,9 @@ export interface AssetGroupSummary {
   // Record<xudtTypeArgs, AssetSummary>. xUDTs with the same type args but different code hashes are merged,
   // use xudtAssetsByType to tell them apart
   xudtAssets: Record<string, XudtAssetSummary>;
-  // Record<serialized xUDT type script (hex), AssetSummary>
-  xudtAssetsByType: Record<string, XudtTypeAssetSummary>;
+  // Record<serialized xUDT type script (hex), AssetSummary>.
+  // The summarizer always returns it; a summary made before this field existed (built or cached by a caller) has none
+  xudtAssetsByType?: Record<string, XudtTypeAssetSummary> | undefined;
 }
 
 export interface TransactionGroupSummary {
@@ -38,9 +54,20 @@ export interface TransactionGroupSummary {
   // Record<xudtTypeArgs, AssetSummary>. xUDTs with the same type args but different code hashes are merged,
   // use xudtAssetsByType to tell them apart
   xudtAssets: Record<string, XudtAssetSummary>;
-  // Record<serialized xUDT type script (hex), AssetSummary>
-  xudtAssetsByType: Record<string, XudtTypeAssetSummary>;
+  // Record<serialized xUDT type script (hex), AssetSummary>.
+  // The SDK always returns it (see CompleteTransactionGroupSummary); a summary made before this field existed has none.
+  // It counts only the groups whose summary has xudtAssetsByType: a group without it is in xudtAssets only
+  xudtAssetsByType?: Record<string, XudtTypeAssetSummary> | undefined;
 }
+
+// The summaries as the SDK returns them, always with xudtAssetsByType.
+// Not Required<...>: with exactOptionalPropertyTypes, that keeps the `undefined` of the field
+export type CompleteAssetGroupSummary = AssetGroupSummary & {
+  xudtAssetsByType: Record<string, XudtTypeAssetSummary>;
+};
+export type CompleteTransactionGroupSummary = TransactionGroupSummary & {
+  xudtAssetsByType: Record<string, XudtTypeAssetSummary>;
+};
 
 // The key of an xUDT in xudtAssetsByType: its serialized type script (hex)
 export const encodeXudtTypeKey = (type: Script): string => bytes.hexify(blockchain.Script.pack(type));
@@ -50,7 +77,12 @@ export class AssetSummarizer {
 
   constructor(public isMainnet: boolean) {}
 
-  addGroup(utxo: Utxo, cells: Cell[], offline: boolean = false, vendorCellDeps?: CellDepsObject): AssetGroupSummary {
+  addGroup(
+    utxo: Utxo,
+    cells: Cell[],
+    offline: boolean = false,
+    vendorCellDeps?: CellDepsObject,
+  ): CompleteAssetGroupSummary {
     return this.addGroupByUtxoId(encodeUtxoId(utxo.txid, utxo.vout), cells, offline, vendorCellDeps);
   }
 
@@ -59,7 +91,7 @@ export class AssetSummarizer {
     cells: Cell[],
     offline: boolean = false,
     vendorCellDeps?: CellDepsObject,
-  ): AssetGroupSummary {
+  ): CompleteAssetGroupSummary {
     const cellIds: string[] = [];
     const xudtCellIds: string[] = [];
     const xudtAssets: Record<string, XudtAssetSummary> = {};
@@ -96,7 +128,7 @@ export class AssetSummarizer {
       }
     }
 
-    const result: AssetGroupSummary = {
+    const result: CompleteAssetGroupSummary = {
       utxoId,
       cellIds,
       xudtCellIds,
@@ -108,12 +140,21 @@ export class AssetSummarizer {
     return result;
   }
 
-  addGroups(groups: AssetGroup[], offline: boolean = false, vendorCellDeps?: CellDepsObject): TransactionGroupSummary {
-    const groupResults = groups.map((group) =>
-      'utxoId' in group
-        ? this.addGroupByUtxoId(group.utxoId, group.cells, offline, vendorCellDeps)
-        : this.addGroup(group.utxo, group.cells, offline, vendorCellDeps),
-    );
+  addGroups(
+    groups: AssetGroupInput[],
+    offline: boolean = false,
+    vendorCellDeps?: CellDepsObject,
+  ): CompleteTransactionGroupSummary {
+    const groupResults = groups.map((group) => {
+      // Go by the field that has a value, not by the field that is there. The UTXO comes first: its ID is derived
+      if (group.utxo) {
+        return this.addGroup(group.utxo, group.cells, offline, vendorCellDeps);
+      }
+      if (group.utxoId) {
+        return this.addGroupByUtxoId(group.utxoId, group.cells, offline, vendorCellDeps);
+      }
+      throw new RgbppError(RgbppErrorCodes.UNKNOWN, 'An asset group needs a utxo or a utxoId');
+    });
     return this.summarizeGroups(groupResults);
   }
 
@@ -122,10 +163,11 @@ export class AssetSummarizer {
    * If no groups are provided, it summarizes the internally stored groups.
    *
    * @param groups - Optional array of AssetGroupSummary objects to summarize.
+   *          A summary without xudtAssetsByType (made before the field existed) is counted in xudtAssets only.
    * @returns TransactionGroupSummary - A summary of all assets across the specified groups,
    *          including total UTXO and cell counts, UTXO and cell IDs, and aggregated asset information.
    */
-  summarizeGroups(groups?: AssetGroupSummary[]): TransactionGroupSummary {
+  summarizeGroups(groups?: AssetGroupSummary[]): CompleteTransactionGroupSummary {
     const targetGroups = groups ?? this.groups;
     const utxoIds = targetGroups.map((summary) => summary.utxoId);
     const cellIds = targetGroups.flatMap((summary) => summary.cellIds);
@@ -151,7 +193,7 @@ export class AssetSummarizer {
     );
     const xudtAssetsByType = targetGroups.reduce(
       (result, summary) => {
-        for (const [typeKey, asset] of Object.entries(summary.xudtAssetsByType)) {
+        for (const [typeKey, asset] of Object.entries(summary.xudtAssetsByType ?? {})) {
           result[typeKey] ??= { type: asset.type, utxoCount: 0, cellCount: 0, amount: 0n };
           result[typeKey]!.utxoCount += asset.utxoCount;
           result[typeKey]!.cellCount += asset.cellCount;

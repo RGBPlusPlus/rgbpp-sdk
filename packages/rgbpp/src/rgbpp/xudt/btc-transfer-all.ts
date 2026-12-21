@@ -22,7 +22,7 @@ import { bytes } from '@ckb-lumos/codec';
 import { blockchain, Cell } from '@ckb-lumos/base';
 import { groupNumbersBySum, mapGroupsByIndices } from '../utils/group';
 import { RgbppTransferAllTxGroup, RgbppTransferAllTxsParams, RgbppTransferAllTxsResult } from '../types/xudt';
-import { AssetSummarizer, encodeXudtTypeKey } from '../summary/asset-summarizer';
+import { AssetSummarizer, CompleteTransactionGroupSummary, encodeXudtTypeKey } from '../summary/asset-summarizer';
 import { RgbppError, RgbppErrorCodes } from '../error';
 
 /**
@@ -30,7 +30,9 @@ import { RgbppError, RgbppErrorCodes } from '../error';
  * Due to the input size limitation, each CKB transaction can contain up to 40 RGB++ cells.
  * Therefore, the generated result may contain more than one transaction group.
  */
-export async function buildRgbppTransferAllTxs(params: RgbppTransferAllTxsParams): Promise<RgbppTransferAllTxsResult> {
+export async function buildRgbppTransferAllTxs(
+  params: RgbppTransferAllTxsParams,
+): Promise<RgbppTransferAllTxsResult<CompleteTransactionGroupSummary>> {
   // Prepare base props
   const maxRgbppCellsPerCkbTx = RGBPP_TX_INPUTS_MAX_LENGTH;
   const isMainnet = params.isMainnet;
@@ -136,7 +138,7 @@ export async function buildRgbppTransferAllTxs(params: RgbppTransferAllTxsParams
   // Construct transaction groups
   const summarizer = new AssetSummarizer(isMainnet);
   const usedBtcUtxos: BaseOutput[] = [];
-  const transactionGroups: RgbppTransferAllTxGroup[] = [];
+  const transactionGroups: RgbppTransferAllTxGroup<CompleteTransactionGroupSummary>[] = [];
   for (const assetGroups of groupedAssetGroups) {
     // Collect summary of the assets group, including XUDT amounts
     const groupSummary = summarizer.addGroups(

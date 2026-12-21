@@ -65,7 +65,12 @@ export type {
   RgbppTransferAllTxsResult,
   RgbppTransferAllTxGroup,
 } from './rgbpp/types/xudt';
-export type { TransactionGroupSummary, XudtAssetSummary, XudtTypeAssetSummary } from './rgbpp/summary/asset-summarizer';
+export type {
+  TransactionGroupSummary,
+  CompleteTransactionGroupSummary,
+  XudtAssetSummary,
+  XudtTypeAssetSummary,
+} from './rgbpp/summary/asset-summarizer';
 export { encodeXudtTypeKey } from './rgbpp/summary/asset-summarizer';
 export type { RgbppTxGroup, SentRgbppTxGroup } from './rgbpp/utils/transaction';
 export { RgbppError, RgbppErrorCodes } from './rgbpp/error';
