@@ -45,13 +45,14 @@ export function tweakSigner<T extends TweakableSigner>(
 }
 
 /**
- * Remove '0x' prefix from a hex string.
+ * Remove '0x' prefix (or '0X') from a hex string.
  * @example
  * remove0x('0x1234') // => '1234'
+ * remove0x('0X1234') // => '1234'
  * remove0x('1234') // => '1234'
  */
 export function remove0x(hex: string): string {
-  return hex.startsWith('0x') ? hex.slice(2) : hex;
+  return /^0x/i.test(hex) ? hex.slice(2) : hex;
 }
 
 /**
@@ -80,17 +81,30 @@ export function transactionToHex(tx: bitcoin.Transaction, withWitness?: boolean)
 }
 
 /**
- * Encode a UTXO's txid and vout to a string ID of "{txid}:{vout}".
+ * Normalize a BTC txid to lower case without the 0x prefix.
+ * Only the case and the prefix are normalized: any other input (a repeated prefix, whitespace, a wrong length,
+ * characters that are not hex) is an invalid txid, which throws and is not repaired.
+ * @example
+ * normalizeTxid('0XABCD...') // => 'abcd...'
  */
-export function encodeUtxoId(txid: string, vout: number): string {
-  if (!txid || remove0x(txid).length !== 64) {
+export function normalizeTxid(txid: string): string {
+  if (typeof txid !== 'string' || !/^(0x)?[0-9a-f]{64}$/i.test(txid)) {
     throw TxBuildError.withComment(ErrorCodes.INVALID_UTXO_ID, `txid=${txid}`);
   }
+  return remove0x(txid).toLowerCase();
+}
+
+/**
+ * Encode a UTXO's txid and vout to a string ID of "{txid}:{vout}".
+ * The txid is in lower case without the 0x prefix, so the same UTXO always has the same ID.
+ */
+export function encodeUtxoId(txid: string, vout: number): string {
+  const normalizedTxid = normalizeTxid(txid);
   if (vout < 0 || vout > 0xffffffff) {
     throw TxBuildError.withComment(ErrorCodes.INVALID_UTXO_ID, `vout=${vout}`);
   }
 
-  return `${remove0x(txid)}:${vout}`;
+  return `${normalizedTxid}:${vout}`;
 }
 
 /**
