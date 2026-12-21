@@ -59,6 +59,18 @@ exports[`RgbppXudt > buildRgbppTransferAllTxs() > 50 included cells, 41 excluded
           "utxoCount": 1,
         },
       },
+      "xudtAssetsByType": {
+        "0x5500000010000000300000003100000025c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb0120000000c3fcf12ef840771b1eac4709d61d93be7b13424c16fefd0b2071c204bdeb9f4e": {
+          "amount": 4100000000n,
+          "cellCount": 41,
+          "type": {
+            "args": "0xc3fcf12ef840771b1eac4709d61d93be7b13424c16fefd0b2071c204bdeb9f4e",
+            "codeHash": "0x25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb",
+            "hashType": "type",
+          },
+          "utxoCount": 1,
+        },
+      },
       "xudtCellCount": 41,
       "xudtCellIds": [
         "0x00f43b843640fab7c9951a7931632e6ade6ef3337f89489b1c2b400793ece665:0x0",
@@ -215,6 +227,18 @@ exports[`RgbppXudt > buildRgbppTransferAllTxs() > 50 included cells, 41 excluded
         "0xc3fcf12ef840771b1eac4709d61d93be7b13424c16fefd0b2071c204bdeb9f4e": {
           "amount": 50000000000n,
           "cellCount": 50,
+          "utxoCount": 50,
+        },
+      },
+      "xudtAssetsByType": {
+        "0x5500000010000000300000003100000025c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb0120000000c3fcf12ef840771b1eac4709d61d93be7b13424c16fefd0b2071c204bdeb9f4e": {
+          "amount": 50000000000n,
+          "cellCount": 50,
+          "type": {
+            "args": "0xc3fcf12ef840771b1eac4709d61d93be7b13424c16fefd0b2071c204bdeb9f4e",
+            "codeHash": "0x25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb",
+            "hashType": "type",
+          },
           "utxoCount": 50,
         },
       },
@@ -750,6 +774,18 @@ exports[`RgbppXudt > buildRgbppTransferAllTxs() > 50 included cells, 41 excluded
             "utxoCount": 40,
           },
         },
+        "xudtAssetsByType": {
+          "0x5500000010000000300000003100000025c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb0120000000c3fcf12ef840771b1eac4709d61d93be7b13424c16fefd0b2071c204bdeb9f4e": {
+            "amount": 40000000000n,
+            "cellCount": 40,
+            "type": {
+              "args": "0xc3fcf12ef840771b1eac4709d61d93be7b13424c16fefd0b2071c204bdeb9f4e",
+              "codeHash": "0x25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb",
+              "hashType": "type",
+            },
+            "utxoCount": 40,
+          },
+        },
         "xudtCellCount": 40,
         "xudtCellIds": [
           "0x6adafca165f29c713d15da4e9415d610c02c1b8ce585cc4f5430aa5de3e0e239:0x0",
@@ -968,6 +1004,18 @@ exports[`RgbppXudt > buildRgbppTransferAllTxs() > 50 included cells, 41 excluded
           "0xc3fcf12ef840771b1eac4709d61d93be7b13424c16fefd0b2071c204bdeb9f4e": {
             "amount": 10000000000n,
             "cellCount": 10,
+            "utxoCount": 10,
+          },
+        },
+        "xudtAssetsByType": {
+          "0x5500000010000000300000003100000025c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb0120000000c3fcf12ef840771b1eac4709d61d93be7b13424c16fefd0b2071c204bdeb9f4e": {
+            "amount": 10000000000n,
+            "cellCount": 10,
+            "type": {
+              "args": "0xc3fcf12ef840771b1eac4709d61d93be7b13424c16fefd0b2071c204bdeb9f4e",
+              "codeHash": "0x25c29dc317811a6f6f3985a7a9ebc4838bd388d19d0feeecf0bcd60f6c0975bb",
+              "hashType": "type",
+            },
             "utxoCount": 10,
           },
         },

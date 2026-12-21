@@ -1,4 +1,5 @@
 import {
+  deduplicateCells,
   encodeCellId,
   isScriptEqual,
   getXudtTypeScript,
@@ -21,7 +22,7 @@ import { bytes } from '@ckb-lumos/codec';
 import { blockchain, Cell } from '@ckb-lumos/base';
 import { groupNumbersBySum, mapGroupsByIndices } from '../utils/group';
 import { RgbppTransferAllTxGroup, RgbppTransferAllTxsParams, RgbppTransferAllTxsResult } from '../types/xudt';
-import { AssetSummarizer } from '../summary/asset-summarizer';
+import { AssetSummarizer, encodeXudtTypeKey } from '../summary/asset-summarizer';
 import { RgbppError, RgbppErrorCodes } from '../error';
 
 /**
@@ -93,18 +94,22 @@ export async function buildRgbppTransferAllTxs(params: RgbppTransferAllTxsParams
     [...utxoIds].map(async (utxoId) => {
       return limitPromiseBatchSize(async () => {
         const { txid, vout } = decodeUtxoId(utxoId);
-        const cells = await btcService.getRgbppAssetsByBtcUtxo(txid, vout);
-        if (cells) {
-          cellsMap.set(utxoId, cells);
-        }
+        // Use each cell once, so the amounts, the cells limit and the transactions are based on the same cells
+        const cells = deduplicateCells((await btcService.getRgbppAssetsByBtcUtxo(txid, vout)) ?? []);
+        cellsMap.set(utxoId, cells);
         const utxo = utxoMap.get(utxoId);
+        // A cell without a type script is not supported either: the transfer builder rejects the whole UTXO
         const hasUnsupportedTypeCell = cells.some((cell) => {
           return (
-            cell.cellOutput.type &&
+            !cell.cellOutput.type ||
             !isUDTTypeSupported(cell.cellOutput.type, isMainnet, isOffline, params.ckb.vendorCellDeps)
           );
         });
-        if (!utxo || !cells || cells.length > maxRgbppCellsPerCkbTx || hasUnsupportedTypeCell) {
+        // The cells of the address may be old data: the UTXO may not hold the target xUDT anymore
+        const hasTargetCell = cells.some((cell) => {
+          return cell.cellOutput.type && isScriptEqual(cell.cellOutput.type, typeScript);
+        });
+        if (!utxo || !hasTargetCell || cells.length > maxRgbppCellsPerCkbTx || hasUnsupportedTypeCell) {
           invalidUtxoIds.add(utxoId);
           return;
         }
@@ -144,7 +149,8 @@ export async function buildRgbppTransferAllTxs(params: RgbppTransferAllTxsParams
     );
 
     // Props for constructing CKB_VTX
-    const xudtAmount = groupSummary.xudtAssets[params.ckb.xudtTypeArgs]!.amount;
+    // Take the amount by the full type script: xudtAssets is keyed by type args, which another xUDT may share
+    const xudtAmount = groupSummary.xudtAssetsByType[encodeXudtTypeKey(typeScript)]?.amount ?? 0n;
     const lockArgsList = groupSummary.utxoIds.map((utxoId) => {
       const output = decodeUtxoId(utxoId)!;
       return buildRgbppLockArgs(output.vout, output.txid);
@@ -231,9 +237,10 @@ export async function buildRgbppTransferAllTxs(params: RgbppTransferAllTxsParams
   // Generate result
   const excludedSummarizer = new AssetSummarizer(isMainnet);
   excludedSummarizer.addGroups(
+    // By UTXO id: an excluded UTXO may not be found on BTC anymore
     [...invalidUtxoIds].map((utxoId) => ({
-      utxo: utxoMap.get(utxoId)!,
-      cells: cellsMap.get(utxoId)!,
+      utxoId,
+      cells: cellsMap.get(utxoId) ?? [],
     })),
     isOffline,
     params.ckb.vendorCellDeps,
