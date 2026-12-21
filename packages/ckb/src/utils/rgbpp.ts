@@ -231,8 +231,9 @@ export const replaceLockArgsWithRealBtcTxId = (lockArgs: Hex, txId: Hex): Hex =>
 };
 
 const BTC_TESTNETS: BTCTestnetType[] = ['Testnet3', 'Signet'];
+// Compares the code hash (ignoring the hex case, as isScriptEqual() does) and the hash type, not the args
 const isLockEqual = (lock1: CKBComponents.Script, lock2: CKBComponents.Script) =>
-  lock1.codeHash === lock2.codeHash && lock1.hashType === lock2.hashType;
+  lock1.codeHash.toLowerCase() === lock2.codeHash.toLowerCase() && lock1.hashType === lock2.hashType;
 
 export const isRgbppLockCell = (cell: CKBComponents.CellOutput, isMainnet: boolean): boolean => {
   if (isMainnet) {
@@ -323,6 +324,13 @@ export const throwErrorWhenRgbppCellsInvalid = (
   const typeCells = cells.filter((cell) => !!cell.output.type);
   if (typeCells.length === 0) {
     throw new NoRgbppLiveCellError('No rgbpp cells found with the rgbpp lock args');
+  }
+
+  // The builders re-create every cell of the BTC UTXO, and they only handle xUDT cells
+  if (typeCells.length < cells.length) {
+    throw new RgbppUtxoBindMultiTypeAssetsError(
+      'The BTC UTXO must not be bound to xUDT cells and cells without a type script at the same time',
+    );
   }
 
   const isUDTTypeNotSupported = typeCells.some(

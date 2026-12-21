@@ -18,8 +18,13 @@ import {
   throwErrorWhenRgbppCellsInvalid,
   isRgbppCapacitySufficientForChange,
   unpackRgbppLockArgs,
+  genRgbppLockScript,
+  isBtcTimeLockCell,
+  isRgbppLockCell,
+  isRgbppLockCellIgnoreChain,
+  isRgbppLockOrBtcTimeLock,
 } from './rgbpp';
-import { getXudtTypeScript } from '../constants';
+import { getBtcTimeLockScript, getXudtTypeScript } from '../constants';
 import { IndexerCell, RgbppCkbVirtualTx } from '../types';
 import { calculateUdtCellCapacity } from './ckb-tx';
 import {
@@ -426,5 +431,24 @@ describe('rgbpp tests', () => {
     expect(true).toBe(
       isRgbppCapacitySufficientForChange(BigInt(508) * BigInt(10000_0000), BigInt(254) * BigInt(10000_0000)),
     );
+  });
+
+  it('recognizes the RGB++ lock and the BTC time lock whatever the case of the code hash', () => {
+    const upperCase = (script: CKBComponents.Script) => ({
+      ...script,
+      codeHash: `0x${script.codeHash.slice(2).toUpperCase()}`,
+    });
+    for (const isMainnet of [true, false]) {
+      const rgbppLock = upperCase(genRgbppLockScript('0x00', isMainnet));
+      const btcTimeLock = upperCase(getBtcTimeLockScript(isMainnet));
+      const cell = (lock: CKBComponents.Script) => ({ lock, capacity: '0x0' });
+
+      expect(isRgbppLockCell(cell(rgbppLock), isMainnet)).toBe(true);
+      expect(isRgbppLockCellIgnoreChain(cell(rgbppLock))).toBe(true);
+      expect(isBtcTimeLockCell(cell(btcTimeLock), isMainnet)).toBe(true);
+      expect(isRgbppLockOrBtcTimeLock(rgbppLock, isMainnet)).toBe(true);
+      expect(isRgbppLockOrBtcTimeLock(btcTimeLock, isMainnet)).toBe(true);
+      expect(isRgbppLockCell(cell(btcTimeLock), isMainnet)).toBe(false);
+    }
   });
 });

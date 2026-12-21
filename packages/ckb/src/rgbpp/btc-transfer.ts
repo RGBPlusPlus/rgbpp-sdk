@@ -6,11 +6,17 @@ import {
   BtcTransferVirtualTxResult,
   RgbppCkbVirtualTx,
 } from '../types/rgbpp';
-import { NoLiveCellError, NoRgbppLiveCellError, TypeAssetNotSupportedError } from '../error';
+import {
+  NoLiveCellError,
+  NoRgbppLiveCellError,
+  RgbppUtxoBindMultiTypeAssetsError,
+  TypeAssetNotSupportedError,
+} from '../error';
 import {
   append0x,
   calculateRgbppCellCapacity,
   calculateTransactionFee,
+  deduplicateCells,
   deduplicateList,
   fetchTypeIdCellDeps,
   isScriptEqual,
@@ -25,6 +31,7 @@ import {
   throwErrorWhenRgbppCellsInvalid,
   throwErrorWhenTxInputsExceeded,
   isStandardUDTTypeSupported,
+  selectXudtCellDeps,
   signCkbTransaction,
   addressToScriptHash,
   isOfflineMode,
@@ -89,8 +96,8 @@ export const genBtcTransferCkbVirtualTx = async ({
     rgbppTargetCells = [...rgbppTargetCells, ...targetCells];
     rgbppOtherTypeCells = [...rgbppOtherTypeCells, ...otherTypeCells];
   }
-  rgbppTargetCells = rgbppTargetCells.sort(compareInputs);
-  rgbppOtherTypeCells = rgbppOtherTypeCells.sort(compareInputs);
+  rgbppTargetCells = deduplicateCells(rgbppTargetCells).sort(compareInputs);
+  rgbppOtherTypeCells = deduplicateCells(rgbppOtherTypeCells).sort(compareInputs);
 
   let inputs: CKBComponents.CellInput[] = [];
   let sumInputsCapacity = BigInt(0);
@@ -138,7 +145,6 @@ export const genBtcTransferCkbVirtualTx = async ({
       needAmount: transferAmount,
     });
     inputs = collectResult.inputs;
-    throwErrorWhenTxInputsExceeded(inputs.length);
     sumInputsCapacity = collectResult.sumInputsCapacity;
 
     const rgbppCellCapacity = calculateRgbppCellCapacity(xudtType);
@@ -190,15 +196,13 @@ export const genBtcTransferCkbVirtualTx = async ({
 
     handleNonTargetRgbppCells(outputs.length);
   }
+  // The inputs include the non-target RGBPP cells
+  throwErrorWhenTxInputsExceeded(inputs.length);
 
-  const isStandardUDT = isStandardUDTTypeSupported(xudtType, isMainnet);
+  const otherTypes = rgbppOtherTypeCells.map((cell) => cell.output.type!);
   const cellDeps = await fetchTypeIdCellDeps(
     isMainnet,
-    {
-      rgbpp: true,
-      xudt: isStandardUDT,
-      compatibleXudtCodeHashes: isStandardUDT ? [] : [xudtType.codeHash],
-    },
+    { rgbpp: true, ...selectXudtCellDeps([xudtType, ...otherTypes], isMainnet) },
     btcTestnetType,
     vendorCellDeps,
   );
@@ -209,10 +213,10 @@ export const genBtcTransferCkbVirtualTx = async ({
   const lockArgsSet: Set<string> = new Set();
   const allRgbppCells = rgbppTargetCells.concat(rgbppOtherTypeCells);
   for (const cell of allRgbppCells) {
-    if (lockArgsSet.has(cell.output.lock.args)) {
+    if (lockArgsSet.has(cell.output.lock.args.toLowerCase())) {
       witnesses.push('0x');
     } else {
-      lockArgsSet.add(cell.output.lock.args);
+      lockArgsSet.add(cell.output.lock.args.toLowerCase());
       witnesses.push(RGBPP_WITNESS_PLACEHOLDER);
     }
   }
@@ -276,16 +280,26 @@ export const genBtcBatchTransferCkbVirtualTx = async ({
     throw new TypeAssetNotSupportedError('The type script asset is not supported now');
   }
 
-  const rgbppLocks = rgbppLockArgsList.map((args) => genRgbppLockScript(args, isMainnet, btcTestnetType));
+  const rgbppLocks = deduplicateList(rgbppLockArgsList).map((args) =>
+    genRgbppLockScript(args, isMainnet, btcTestnetType),
+  );
   let rgbppCells: IndexerCell[] = [];
   for await (const rgbppLock of rgbppLocks) {
-    const cells = await collector.getCells({ lock: rgbppLock, type: xudtType });
-    if (!cells || cells.length === 0) {
+    // The BTC transaction spends the whole BTC UTXO, so all the cells bound to it must be in the CKB transaction.
+    // The batch transfer only handles the target xUDT: reject any other cell instead of leaving it bound to a spent UTXO
+    const lockCells = deduplicateCells((await collector.getCells({ lock: rgbppLock, isDataMustBeEmpty: false })) ?? []);
+    const cells = lockCells.filter((cell) => cell.output.type && isScriptEqual(cell.output.type, xudtType));
+    if (cells.length === 0) {
       throw new NoRgbppLiveCellError('No rgbpp cells found with the xudt type script and the rgbpp lock args');
+    }
+    if (cells.length < lockCells.length) {
+      throw new RgbppUtxoBindMultiTypeAssetsError(
+        'The BTC UTXO is also bound to cells other than the target xUDT (other assets or cells without a type script), which the batch transfer does not support',
+      );
     }
     rgbppCells = [...rgbppCells, ...cells];
   }
-  rgbppCells = rgbppCells.sort(compareInputs);
+  rgbppCells = deduplicateCells(rgbppCells).sort(compareInputs);
 
   const sumTransferAmount = rgbppReceivers
     .map((receiver) => receiver.transferAmount)
@@ -337,10 +351,10 @@ export const genBtcBatchTransferCkbVirtualTx = async ({
   const witnesses: Hex[] = [];
   const lockArgsSet: Set<string> = new Set();
   for (const cell of rgbppCells) {
-    if (lockArgsSet.has(cell.output.lock.args)) {
+    if (lockArgsSet.has(cell.output.lock.args.toLowerCase())) {
       witnesses.push('0x');
     } else {
-      lockArgsSet.add(cell.output.lock.args);
+      lockArgsSet.add(cell.output.lock.args.toLowerCase());
       witnesses.push(RGBPP_WITNESS_PLACEHOLDER);
     }
   }

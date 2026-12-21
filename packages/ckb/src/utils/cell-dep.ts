@@ -8,6 +8,7 @@ import {
   getXudtDep,
 } from '../constants';
 import { BTCTestnetType } from '../types';
+import { encodeOutPointKey, normalizeOutPoint } from './id';
 
 export interface CellDepsObject {
   rgbpp: {
@@ -191,15 +192,32 @@ export const fetchTypeIdCellDeps = async (
     if (cellDepsObj?.compatibleXudt === undefined) {
       throw new Error('Compatible xUDT cell deps are null');
     }
-    let compatibleCellDeps = selected.compatibleXudtCodeHashes.map((codeHash) => cellDepsObj.compatibleXudt[codeHash]);
-    compatibleCellDeps = Array.from(new Set(compatibleCellDeps));
-    if (compatibleCellDeps.length === 0) {
+    // Code hashes are matched case-insensitively
+    const cellDepByCodeHash = new Map(
+      Object.entries(cellDepsObj.compatibleXudt).map(([codeHash, cellDep]) => [codeHash.toLowerCase(), cellDep]),
+    );
+    const codeHashes = Array.from(new Set(selected.compatibleXudtCodeHashes.map((codeHash) => codeHash.toLowerCase())));
+    const compatibleCellDeps = codeHashes.map((codeHash) => cellDepByCodeHash.get(codeHash));
+    if (!compatibleCellDeps.every((cellDep): cellDep is CKBComponents.CellDep => !!cellDep)) {
       throw new Error('The specific compatible xUDT cell deps are not found');
     }
-    cellDeps = [...cellDeps, ...compatibleCellDeps] as CKBComponents.CellDep[];
+    cellDeps = [...cellDeps, ...compatibleCellDeps];
   }
 
-  return cellDeps;
+  return dedupeCellDeps(cellDeps);
+};
+
+// CKB rejects a transaction with duplicate cell deps (same out point and dep type),
+// and scripts may share one, e.g. the standard xUDT and a compatible xUDT in the same dep group
+// The out points are normalized (see normalizeOutPoint()): they go into the transaction as they are
+const dedupeCellDeps = (cellDeps: CKBComponents.CellDep[]): CKBComponents.CellDep[] => {
+  const normalized = cellDeps.map((cellDep) =>
+    cellDep.outPoint ? { ...cellDep, outPoint: normalizeOutPoint(cellDep.outPoint) } : cellDep,
+  );
+  const keys = normalized.map(
+    ({ outPoint, depType }) => `${outPoint ? encodeOutPointKey(outPoint) : outPoint}:${depType}`,
+  );
+  return normalized.filter((_, i) => keys.indexOf(keys[i]) === i);
 };
 
 const STATIC_COMPATIBLE_XUDT_URL = 'https://typeid-contract-cell-deps.rgbpp.com/compatible-udt.json';
@@ -293,14 +311,16 @@ export class CompatibleXUDTRegistry {
 
 const isHash = (value: unknown): value is string => typeof value === 'string' && /^0x[0-9a-fA-F]{64}$/.test(value);
 
-// Appends the code hashes in vendorCellDeps.compatibleXudt that are not in the list yet
+// Appends the code hashes (in lower case) in vendorCellDeps.compatibleXudt that are not in the list yet
 const withVendorCompatibleXudts = (
   scripts: CKBComponents.Script[],
   vendorCellDeps?: CellDepsObject,
 ): CKBComponents.Script[] => {
   const known = new Set(scripts.map((script) => script.codeHash.toLowerCase()));
   const approved = Object.keys(vendorCellDeps?.compatibleXudt ?? {})
-    .filter((codeHash) => isHash(codeHash) && !known.has(codeHash.toLowerCase()))
+    .filter(isHash)
+    .map((codeHash) => codeHash.toLowerCase())
+    .filter((codeHash, i, codeHashes) => !known.has(codeHash) && codeHashes.indexOf(codeHash) === i)
     .map((codeHash) => ({ codeHash, hashType: 'type' }) as CKBComponents.Script);
   return approved.length > 0 ? [...scripts, ...approved] : scripts;
 };
@@ -315,6 +335,7 @@ const requestCompatibleXudtList = async (url: string): Promise<CKBComponents.Scr
     throw new Error(`Invalid compatible xUDT list from ${url}`);
   }
   return data.map(
-    (xudt: { codeHash: string }) => ({ codeHash: xudt.codeHash, hashType: 'type' }) as CKBComponents.Script,
+    (xudt: { codeHash: string }) =>
+      ({ codeHash: xudt.codeHash.toLowerCase(), hashType: 'type' }) as CKBComponents.Script,
   );
 };

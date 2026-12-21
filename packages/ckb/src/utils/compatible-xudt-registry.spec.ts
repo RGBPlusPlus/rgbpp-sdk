@@ -312,6 +312,22 @@ describe('CompatibleXUDTRegistry in offline mode', () => {
     expect(requestedUrls()).toHaveLength(0);
   });
 
+  it('normalizes the code hashes in vendorCellDeps.compatibleXudt to lower case', () => {
+    const upperCase = `0x${'AB'.repeat(32)}`;
+    const lowerCase = upperCase.toLowerCase();
+    // The same xUDT in both cases, and a built-in one in upper case
+    const builtInUpperCase = `0x${COMPATIBLE_XUDT_TYPE_SCRIPTS[1].codeHash.slice(2).toUpperCase()}`;
+    const deps = {
+      compatibleXudt: { [upperCase]: customXudtDep, [lowerCase]: customXudtDep, [builtInUpperCase]: customXudtDep },
+    } as unknown as CellDepsObject;
+
+    expect(CompatibleXUDTRegistry.getCompatibleTokens(true, deps)).toEqual([
+      ...COMPATIBLE_XUDT_TYPE_SCRIPTS,
+      { codeHash: lowerCase, hashType: 'type' },
+    ]);
+    expect(isUDTTypeSupported({ ...customXudtType, codeHash: lowerCase }, false, true, deps)).toBe(true);
+  });
+
   it('keeps the built-in compatible xUDTs supported offline', () => {
     // RUSD Testnet, a compatible xUDT in the static list
     const rusdType = { ...COMPATIBLE_XUDT_TYPE_SCRIPTS[1], args: `0x${'00'.repeat(32)}` };
