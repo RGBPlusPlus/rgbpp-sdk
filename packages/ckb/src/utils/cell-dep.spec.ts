@@ -2,6 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { CompatibleXUDTRegistry, fetchTypeIdCellDeps } from './cell-dep';
 import { getBtcTimeLockDep, getRgbppLockDep, getUniqueTypeDep, getXudtDep } from '../constants';
 
+// A request to the cell deps server times out after 10 seconds, then the static sources are requested,
+// so a test needs more than 10 seconds when the server does not respond
+const FETCH_TIMEOUT = 30000;
+
 describe('dynamic fetch cell dep', () => {
   it(
     'fetchTypeIdCellDeps with xudt and unique',
@@ -11,7 +15,7 @@ describe('dynamic fetch cell dep', () => {
       expect(xudtDep.outPoint?.txHash).toBe(getXudtDep(isMainnet).outPoint?.txHash);
       expect(uniqueDep.outPoint?.txHash).toBe(getUniqueTypeDep(isMainnet).outPoint?.txHash);
     },
-    { timeout: 10000 },
+    { timeout: FETCH_TIMEOUT },
   );
 
   it(
@@ -22,7 +26,7 @@ describe('dynamic fetch cell dep', () => {
       expect(rgbppDep.outPoint?.txHash).toBe(getRgbppLockDep(isMainnet).outPoint?.txHash);
       expect(configDep.outPoint?.index).toBe('0x1');
     },
-    { timeout: 10000 },
+    { timeout: FETCH_TIMEOUT },
   );
 
   it(
@@ -34,7 +38,7 @@ describe('dynamic fetch cell dep', () => {
       expect(configDep.outPoint?.index).toBe('0x1');
       expect(xudtDep.outPoint?.txHash).toBe(getXudtDep(isMainnet).outPoint?.txHash);
     },
-    { timeout: 10000 },
+    { timeout: FETCH_TIMEOUT },
   );
 
   it(
@@ -45,7 +49,7 @@ describe('dynamic fetch cell dep', () => {
       expect(btcTimeDep.outPoint?.txHash).toBe(getBtcTimeLockDep(isMainnet).outPoint?.txHash);
       expect(configDep.outPoint?.index).toBe('0x1');
     },
-    { timeout: 10000 },
+    { timeout: FETCH_TIMEOUT },
   );
 
   it(
@@ -57,7 +61,7 @@ describe('dynamic fetch cell dep', () => {
       expect(configDep.outPoint?.index).toBe('0x1');
       expect(xudtDep.outPoint?.txHash).toBe(getXudtDep(isMainnet).outPoint?.txHash);
     },
-    { timeout: 10000 },
+    { timeout: FETCH_TIMEOUT },
   );
 
   it(
@@ -75,7 +79,7 @@ describe('dynamic fetch cell dep', () => {
 
       expect(cellDeps[5].outPoint?.txHash).toBe(getUniqueTypeDep(isMainnet).outPoint?.txHash);
     },
-    { timeout: 10000 },
+    { timeout: FETCH_TIMEOUT },
   );
 
   it(
@@ -85,7 +89,7 @@ describe('dynamic fetch cell dep', () => {
       const cellDeps = await fetchTypeIdCellDeps(isMainnet, {});
       expect(cellDeps.length).toBe(0);
     },
-    { timeout: 10000 },
+    { timeout: FETCH_TIMEOUT },
   );
 
   it(
@@ -103,7 +107,7 @@ describe('dynamic fetch cell dep', () => {
       expect(cellDeps[0].outPoint?.index).toBe('0x0');
       expect(cellDeps.length).toBe(1);
     },
-    { timeout: 10000 },
+    { timeout: FETCH_TIMEOUT },
   );
 
   it(
@@ -116,7 +120,7 @@ describe('dynamic fetch cell dep', () => {
       expect(cellDeps[0].outPoint?.txHash).toBe('0xbbbb73972ac260a0f7204bea707288c3970688fe8714c3246a5e9a538168a42a');
       expect(cellDeps[0].outPoint?.index).toBe('0x0');
     },
-    { timeout: 10000 },
+    { timeout: FETCH_TIMEOUT },
   );
 
   it(
@@ -137,6 +141,6 @@ describe('dynamic fetch cell dep', () => {
       // USDI Mainnet
       expect(latestScripts[3].codeHash).toBe('0xbfa35a9c38a676682b65ade8f02be164d48632281477e36f8dc2f41f79e56bfc');
     },
-    { timeout: 10000 },
+    { timeout: FETCH_TIMEOUT },
   );
 });

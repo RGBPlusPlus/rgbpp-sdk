@@ -7,7 +7,7 @@ import { isSupportedFromAddress } from '../address';
 import { dataToOpReturnScriptPubkey, isOpReturnScriptPubkey } from './embed';
 import { networkTypeToConfig } from '../preset/config';
 import { BaseOutput, Utxo, utxoToInput } from './utxo';
-import { limitPromiseBatchSize } from '../utils';
+import { limitPromiseBatchSize, normalizeTxid } from '../utils';
 import { FeeEstimator } from './fee';
 
 export interface TxInput {
@@ -67,16 +67,20 @@ export class TxBuilder {
     this.feeRate = props.feeRate;
   }
 
+  // The hash may be in any form of the txid (case, 0x prefix): the inputs hold normalized txids
   hasInput(hash: string, index: number): boolean {
-    return this.inputs.some((input) => input.data.hash === hash && input.data.index === index);
+    const txid = normalizeTxid(hash);
+    return this.inputs.some((input) => input.data.hash === txid && input.data.index === index);
   }
 
+  // The txid of the input is normalized, whatever form the UTXO has it in: it goes into the PSBT as it is.
+  // Throws INVALID_UTXO_ID for an invalid txid.
   addInput(utxo: Utxo) {
     if (this.hasInput(utxo.txid, utxo.vout)) {
       throw TxBuildError.withComment(ErrorCodes.DUPLICATED_UTXO, `hash: ${utxo.txid}, index: ${utxo.vout}`);
     }
 
-    utxo = cloneDeep(utxo);
+    utxo = { ...cloneDeep(utxo), txid: normalizeTxid(utxo.txid) };
     this.inputs.push(utxoToInput(utxo));
   }
 

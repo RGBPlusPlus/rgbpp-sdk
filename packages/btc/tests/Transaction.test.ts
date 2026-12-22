@@ -3,12 +3,56 @@ import { accounts, config, network, service, source } from './shared/env';
 import { expectPsbtFeeInRange, signAndBroadcastPsbt, waitFor } from './shared/utils';
 import { bitcoin, ErrorMessages, ErrorCodes, AddressType, TxBuilder, TxBuildError } from '../src';
 import { createSendUtxosBuilder, createSendBtcBuilder, sendBtc, sendUtxos, sendRbf, tweakSigner } from '../src';
+import { Utxo, addressToScriptPublicKeyHex, getAddressType } from '../src';
 
 const STATIC_FEE_RATE = 1;
 const BTC_UTXO_DUST_LIMIT = config.btcUtxoDustLimit;
 const RGBPP_UTXO_DUST_LIMIT = config.rgbppUtxoDustLimit;
 
-describe('Transaction', () => {
+// These tests query the public BTC assets service
+describe('Transaction', { retry: 3, timeout: 30000 }, () => {
+  describe('TxBuilder inputs', () => {
+    const address = 'tb1qn5kgn70tpwsw4nuxrch8l7qa9nqn4fahxgzjg6';
+    const txid = 'ab'.repeat(32);
+    const utxoOf = (txid: string, vout = 0): Utxo => ({
+      txid,
+      vout,
+      value: 10000,
+      address,
+      addressType: getAddressType(address),
+      scriptPk: addressToScriptPublicKeyHex(address, source.networkType),
+    });
+
+    // An input given by the caller, or by a data source with its own getUtxos(), may have the txid in any form
+    it.each([
+      ['in lower case', txid],
+      ['in upper case', txid.toUpperCase()],
+      ['with the 0x prefix', `0x${txid}`],
+      ['with the 0X prefix', `0X${txid.toUpperCase()}`],
+    ])('adds an input with the txid %s', (_, form) => {
+      const builder = new TxBuilder({ source, feeRate: 1 });
+      builder.addInput(utxoOf(form));
+      builder.addOutput({ address, value: 9000 });
+
+      expect(builder.inputs[0].utxo.txid).toBe(txid);
+      expect(builder.hasInput(form, 0)).toBe(true);
+      expect(builder.hasInput(txid, 1)).toBe(false);
+      const psbt = builder.toPsbt();
+      expect(Buffer.from(psbt.txInputs[0].hash).reverse().toString('hex')).toBe(txid);
+    });
+    it('rejects the same UTXO given in two forms', () => {
+      const builder = new TxBuilder({ source, feeRate: 1 });
+      builder.addInput(utxoOf(`0X${txid.toUpperCase()}`));
+      expect(() => builder.addInput(utxoOf(txid))).toThrowError(ErrorMessages[ErrorCodes.DUPLICATED_UTXO]);
+      builder.addInput(utxoOf(txid, 1));
+      expect(builder.inputs).toHaveLength(2);
+    });
+    it('rejects an input with an invalid txid', () => {
+      const builder = new TxBuilder({ source, feeRate: 1 });
+      expect(() => builder.addInput(utxoOf(`0x0x${txid}`))).toThrowError(ErrorMessages[ErrorCodes.INVALID_UTXO_ID]);
+      expect(builder.inputs).toHaveLength(0);
+    });
+  });
   describe('sendBtc()', () => {
     it('Transfer from Native SegWit (P2WPKH) address', async () => {
       const { builder, feeRate } = await createSendBtcBuilder({

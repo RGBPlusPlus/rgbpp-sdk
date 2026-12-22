@@ -231,8 +231,9 @@ export const replaceLockArgsWithRealBtcTxId = (lockArgs: Hex, txId: Hex): Hex =>
 };
 
 const BTC_TESTNETS: BTCTestnetType[] = ['Testnet3', 'Signet'];
+// Compares the code hash (ignoring the hex case, as isScriptEqual() does) and the hash type, not the args
 const isLockEqual = (lock1: CKBComponents.Script, lock2: CKBComponents.Script) =>
-  lock1.codeHash === lock2.codeHash && lock1.hashType === lock2.hashType;
+  lock1.codeHash.toLowerCase() === lock2.codeHash.toLowerCase() && lock1.hashType === lock2.hashType;
 
 export const isRgbppLockCell = (cell: CKBComponents.CellOutput, isMainnet: boolean): boolean => {
   if (isMainnet) {
@@ -315,6 +316,7 @@ export const throwErrorWhenRgbppCellsInvalid = (
   xudtTypeBytes: Hex,
   isMainnet: boolean,
   isOffline?: boolean,
+  vendorCellDeps?: CellDepsObject,
 ) => {
   if (!cells || cells.length === 0) {
     throw new NoRgbppLiveCellError('No rgbpp cells found with the rgbpp lock args');
@@ -324,8 +326,15 @@ export const throwErrorWhenRgbppCellsInvalid = (
     throw new NoRgbppLiveCellError('No rgbpp cells found with the rgbpp lock args');
   }
 
+  // The builders re-create every cell of the BTC UTXO, and they only handle xUDT cells
+  if (typeCells.length < cells.length) {
+    throw new RgbppUtxoBindMultiTypeAssetsError(
+      'The BTC UTXO must not be bound to xUDT cells and cells without a type script at the same time',
+    );
+  }
+
   const isUDTTypeNotSupported = typeCells.some(
-    (cell) => cell.output.type && !isUDTTypeSupported(cell.output.type, isMainnet, isOffline),
+    (cell) => cell.output.type && !isUDTTypeSupported(cell.output.type, isMainnet, isOffline, vendorCellDeps),
   );
   if (isUDTTypeNotSupported) {
     throw new RgbppUtxoBindMultiTypeAssetsError(
@@ -354,7 +363,7 @@ export const isRgbppCapacitySufficientForChange = (
  * When vendorCellDeps is provided, this indicates offline mode, which means cellDeps and compatible xUDT Type Scripts will not be fetched through network requests
  */
 export const isOfflineMode = (vendorCellDeps: CellDepsObject | undefined) => {
-  return vendorCellDeps === undefined;
+  return vendorCellDeps !== undefined;
 };
 
 /**

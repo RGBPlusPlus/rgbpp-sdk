@@ -13,6 +13,7 @@ import {
   Collector,
   Hex,
   OfflineCollector,
+  deduplicateCells,
   remove0x,
   unpackRgbppLockArgs,
   fetchCellDepsJson,
@@ -63,6 +64,8 @@ export const btcService = BtcAssetsApi.fromToken(BTC_SERVICE_URL, BTC_SERVICE_TO
 export const btcDataSource = new DataSource(btcService, networkType);
 
 // offline data source
+// For RGB++ locks, query all the cells of the lock with `{ lock, isDataMustBeEmpty: false }` (no type filter),
+// so the builders can see every cell bound to the BTC UTXO
 export const initOfflineCkbCollector = async (
   queries: {
     lock?: CKBComponents.Script;
@@ -72,7 +75,7 @@ export const initOfflineCkbCollector = async (
     withEmptyType?: boolean;
   }[],
 ) => {
-  const cells = (
+  const queriedCells = (
     await Promise.all(
       queries.map(async (query) => {
         let cells = await collector.getCells(query);
@@ -89,6 +92,8 @@ export const initOfflineCkbCollector = async (
       }),
     )
   ).flat();
+  // The queries may overlap, and the same cell must not be loaded twice
+  const cells = deduplicateCells(queriedCells);
 
   return {
     cells,

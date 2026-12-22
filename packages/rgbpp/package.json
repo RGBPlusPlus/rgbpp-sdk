@@ -3,6 +3,7 @@
   "version": "0.7.3",
   "scripts": {
     "test": "vitest",
+    "test:types": "tsc -p tsconfig.types.json",
     "build": "tsup",
     "lint": "tsc && eslint --ext .ts src/* && prettier --check 'src/*.ts'",
     "lint:fix": "tsc && eslint --fix --ext .ts src/* && prettier --write 'src/*.ts'"

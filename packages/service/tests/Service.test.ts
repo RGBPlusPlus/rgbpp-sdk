@@ -1,20 +1,32 @@
 import { Cell, blockchain, Script } from '@ckb-lumos/base';
 import { bytes } from '@ckb-lumos/codec';
 import { describe, expect, it } from 'vitest';
+import { randomBytes } from 'node:crypto';
 import { BtcAssetsApiError, BtcAssetsApi, ErrorCodes, ErrorMessages, RgbppCell, RgbppApiXudtAssetInfo } from '../src';
 
 describe(
   'BtcServiceApi',
   {
+    // Every test requests the public service, which can take longer than the default 5 seconds
     retry: 3,
+    timeout: 30000,
   },
   () => {
     const btcAddress = 'tb1qm06rvrq8jyyckzc5v709u7qpthel9j4d9f7nh3';
-    const service = BtcAssetsApi.fromToken(
-      process.env.VITE_BTC_SERVICE_URL!,
-      process.env.VITE_BTC_SERVICE_TOKEN!,
-      process.env.VITE_BTC_SERVICE_ORIGIN!,
-    );
+    // The public BTC Assets API needs no JWT, so without VITE_BTC_SERVICE_TOKEN (e.g. a PR from a fork has no secrets)
+    // the SDK generates a token from the app/domain on the first request
+    const service = process.env.VITE_BTC_SERVICE_TOKEN
+      ? BtcAssetsApi.fromToken(
+          process.env.VITE_BTC_SERVICE_URL!,
+          process.env.VITE_BTC_SERVICE_TOKEN,
+          process.env.VITE_BTC_SERVICE_ORIGIN,
+        )
+      : new BtcAssetsApi({
+          url: process.env.VITE_BTC_SERVICE_URL!,
+          app: 'btc-test-app',
+          domain: 'btc-test.app',
+          origin: 'https://btc-test.app',
+        });
 
     describe('Initiation and token generation', () => {
       it('Generate a valid token', async () => {
@@ -114,9 +126,8 @@ describe(
           expect(utxo.status.confirmed).toBeDefined();
           expect(utxo.status.confirmed).toBeTypeOf('boolean');
           if (utxo.status.confirmed) {
+            // The public service returns only the block height of a confirmed UTXO
             expect(utxo.status.block_height).toBeTypeOf('number');
-            expect(utxo.status.block_hash).toBeTypeOf('string');
-            expect(utxo.status.block_time).toBeTypeOf('number');
           }
         });
       });
@@ -193,7 +204,8 @@ describe(
         }),
       );
 
-      const emptyBtcTxId = '0000000000000000000000000000000000000000000000000000000000000001';
+      // A random txid: the service may know any fixed one, e.g. as a submitted RGB++ job
+      const emptyBtcTxId = randomBytes(32).toString('hex');
 
       it('getRgbppPaymasterInfo()', async () => {
         try {
@@ -315,7 +327,11 @@ describe(
         );
       });
       it('getRgbppSpvProof()', async () => {
-        const res = await service.getRgbppSpvProof(rgbppBtcTxId, 6);
+        // The SPV service keeps recent headers only, so use a recent transaction with enough confirmations
+        const { blocks } = await service.getBtcBlockchainInfo();
+        const { hash } = await service.getBtcBlockHashByHeight(blocks - 20);
+        const { txids } = await service.getBtcBlockTransactionIdsByHash(hash);
+        const res = await service.getRgbppSpvProof(txids[0], 6);
         expect(res).toBeDefined();
         expect(res.proof).toBeTypeOf('string');
         expect(res.spv_client).toBeDefined();

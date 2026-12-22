@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
+import { randomBytes } from 'node:crypto';
 import { Collector } from '.';
-import { addressToScript, scriptToHash } from '@nervosnetwork/ckb-sdk-utils';
+import { scriptToHash } from '@nervosnetwork/ckb-sdk-utils';
 
-describe('collector', () => {
+// These tests query public nodes
+describe('collector', { retry: 3, timeout: 30000 }, () => {
   const collector = new Collector({
     ckbNodeUrl: 'https://testnet.ckb.dev/rpc',
     ckbIndexerUrl: 'https://testnet.ckb.dev/indexer',
@@ -66,28 +68,14 @@ describe('collector', () => {
     expect(cells).toEqual([]);
   });
 
-  it('getCells should handle pagination correctly', async () => {
-    const lock = addressToScript(
-      'ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqfn7pyp489rjxcm69cpstvrk7l2dwd3zcgkmcpuw',
-    );
-
-    const cells = await collector.getCells({
-      lock,
-    });
-
-    const uniqueCells = new Set(cells.map((cell) => `${cell.outPoint.txHash}-${cell.outPoint.index}`));
-    expect(uniqueCells.size).toBe(cells.length);
-
-    cells.forEach((cell) => {
-      expect(cell.output.lock).toEqual(lock);
-    });
-  }, 30000);
+  // The pagination of getCells is tested in pagination.spec.ts, with a mocked indexer
 
   it('getCells should handle empty result', async () => {
+    // A random lock: any fixed one (e.g. all zeros) may get cells on the public testnet
     const nonExistentLock = {
-      codeHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      codeHash: `0x${randomBytes(32).toString('hex')}`,
       hashType: 'type' as CKBComponents.ScriptHashType,
-      args: '0x',
+      args: `0x${randomBytes(20).toString('hex')}`,
     };
 
     const cells = await collector.getCells({ lock: nonExistentLock });

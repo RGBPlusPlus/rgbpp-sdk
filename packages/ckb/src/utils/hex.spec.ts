@@ -1,6 +1,35 @@
 import { describe, it, expect } from 'vitest';
-import { leToU128, reverseHex, u128ToLe, u32ToLe, u32ToLeHex, u64ToLe, u8ToHex, utf8ToHex } from './hex';
+import {
+  append0x,
+  leToU128,
+  remove0x,
+  reverseHex,
+  u128ToLe,
+  u32ToLe,
+  u32ToLeHex,
+  u64ToLe,
+  u8ToHex,
+  utf8ToHex,
+} from './hex';
 import { bytesToHex } from '@nervosnetwork/ckb-sdk-utils';
+
+describe('hex prefix', () => {
+  it('remove0x', () => {
+    expect(remove0x('0x12ab')).toBe('12ab');
+    expect(remove0x('12ab')).toBe('12ab');
+    // The prefix in upper case is a prefix too
+    expect(remove0x('0X12AB')).toBe('12AB');
+    expect(remove0x('0x')).toBe('');
+  });
+
+  it('append0x', () => {
+    expect(append0x('12ab')).toBe('0x12ab');
+    expect(append0x('0x12ab')).toBe('0x12ab');
+    // No second prefix, and the prefix is in lower case
+    expect(append0x('0X12AB')).toBe('0x12AB');
+    expect(append0x('')).toBe('0x');
+  });
+});
 
 describe('number to little endian', () => {
   it('u32toLe', () => {
