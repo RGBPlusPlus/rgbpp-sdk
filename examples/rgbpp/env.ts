@@ -50,8 +50,9 @@ export const ckbAddress = scriptToAddress(secp256k1Lock, isMainnet);
 export const BTC_PRIVATE_KEY = process.env.BTC_PRIVATE_KEY!;
 export const BTC_TESTNET_TYPE = process.env.BTC_TESTNET_TYPE! as BTCTestnetType;
 export const BTC_SERVICE_URL = process.env.VITE_BTC_SERVICE_URL!;
-export const BTC_SERVICE_TOKEN = process.env.VITE_BTC_SERVICE_TOKEN!;
-export const BTC_SERVICE_ORIGIN = process.env.VITE_BTC_SERVICE_ORIGIN!;
+// Optional: the public BTC Assets API needs no token, and the origin is only used to verify a token
+export const BTC_SERVICE_TOKEN = process.env.VITE_BTC_SERVICE_TOKEN || undefined;
+export const BTC_SERVICE_ORIGIN = process.env.VITE_BTC_SERVICE_ORIGIN || undefined;
 
 // Read more about the available address types:
 // - P2WPKH: https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki#p2wpkh
@@ -60,7 +61,11 @@ const addressType = process.env.BTC_ADDRESS_TYPE === 'P2TR' ? AddressType.P2TR :
 export const networkType = isMainnet ? NetworkType.MAINNET : NetworkType.TESTNET;
 export const btcAccount = createBtcAccount(BTC_PRIVATE_KEY, addressType, networkType);
 
-export const btcService = BtcAssetsApi.fromToken(BTC_SERVICE_URL, BTC_SERVICE_TOKEN, BTC_SERVICE_ORIGIN);
+export const btcService = new BtcAssetsApi({
+  url: BTC_SERVICE_URL,
+  token: BTC_SERVICE_TOKEN,
+  origin: BTC_SERVICE_ORIGIN,
+});
 export const btcDataSource = new DataSource(btcService, networkType);
 
 // offline data source

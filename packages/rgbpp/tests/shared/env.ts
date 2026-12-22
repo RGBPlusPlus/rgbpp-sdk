@@ -36,16 +36,13 @@ export const isMainnet = env.IS_MAINNET;
  * BTC
  */
 export const btcNetworkType = isMainnet ? NetworkType.MAINNET : NetworkType.TESTNET;
-// The public BTC Assets API needs no JWT, so without VITE_BTC_SERVICE_TOKEN (e.g. a PR from a fork has no secrets)
-// the SDK generates a token from the app/domain on the first request
-export const btcService = env.BTC_SERVICE_TOKEN
-  ? BtcAssetsApi.fromToken(env.BTC_SERVICE_URL, env.BTC_SERVICE_TOKEN, env.BTC_SERVICE_ORIGIN)
-  : new BtcAssetsApi({
-      url: env.BTC_SERVICE_URL,
-      app: 'btc-test-app',
-      domain: 'btc-test.app',
-      origin: 'https://btc-test.app',
-    });
+// The token is optional: the public BTC Assets API needs no JWT, so without VITE_BTC_SERVICE_TOKEN
+// (e.g. a PR from a fork has no secrets) the requests are sent without a token
+export const btcService = new BtcAssetsApi({
+  url: env.BTC_SERVICE_URL,
+  token: env.BTC_SERVICE_TOKEN || undefined,
+  origin: env.BTC_SERVICE_ORIGIN || undefined,
+});
 export const btcSource = new DataSource(btcService, btcNetworkType);
 export const btcConfig = networkTypeToConfig(btcNetworkType);
 

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { BtcApiTransaction, OfflineBtcAssetsDataSource, RgbppApiSpvProof } from '../src';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BtcApiTransaction, ErrorCodes, OfflineBtcAssetsDataSource, RgbppApiSpvProof } from '../src';
 
 describe('OfflineBtcAssetsDataSource', () => {
   const txid = 'ab'.repeat(32);
@@ -30,5 +30,27 @@ describe('OfflineBtcAssetsDataSource', () => {
     const source = new OfflineBtcAssetsDataSource({ txs: [], utxos: [], rgbppSpvProofs: [] });
     expect(await source.getBtcTransaction(txid)).toBeUndefined();
     expect(() => source.getRgbppSpvProof(txid, 6)).toThrowError();
+  });
+
+  describe('requests', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    // The data source has no service to ask: its URL is a placeholder
+    it('sends no request', async () => {
+      const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+      vi.stubGlobal('fetch', fetchMock);
+      const source = new OfflineBtcAssetsDataSource({ txs: [], utxos: [], rgbppSpvProofs: [] });
+      const notAvailable = { code: ErrorCodes.OFFLINE_DATA_SOURCE_METHOD_NOT_AVAILABLE };
+
+      await expect(source.request('/check')).rejects.toMatchObject(notAvailable);
+      await expect(source.request('/check', { requireToken: false })).rejects.toMatchObject(notAvailable);
+      await expect(source.post('/check', { body: '{}' })).rejects.toMatchObject(notAvailable);
+      await expect(source.generateToken()).rejects.toThrowError();
+      await expect(source.init()).rejects.toThrowError();
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 });

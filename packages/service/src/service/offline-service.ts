@@ -3,6 +3,7 @@ import { BtcAssetsApi } from './service';
 import { OfflineBtcAssetsDataSourceError } from '../error';
 
 import {
+  BaseApiRequestOptions,
   BtcApiTransaction,
   BtcApiUtxo,
   BtcApiUtxoParams,
@@ -135,6 +136,12 @@ export class OfflineBtcAssetsDataSource extends BtcAssetsApi {
   }
 
   /* eslint-disable @typescript-eslint/no-unused-vars */
+
+  // No request leaves an offline data source: it has no service to ask, and its URL is a placeholder.
+  // post(), and every method of BtcAssetsApi that is not answered from the offline data, ends up here.
+  request<T>(route: string, options?: BaseApiRequestOptions): Promise<T> {
+    return Promise.reject(new OfflineBtcAssetsDataSourceError(ErrorCodes.OFFLINE_DATA_SOURCE_METHOD_NOT_AVAILABLE));
+  }
 
   getBtcBlockByHash(blockHash: string) {
     return Promise.reject(new OfflineBtcAssetsDataSourceError(ErrorCodes.OFFLINE_DATA_SOURCE_METHOD_NOT_AVAILABLE));
