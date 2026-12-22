@@ -3,6 +3,7 @@ import { TypeAssetNotSupportedError } from '../error';
 import {
   append0x,
   calculateRgbppCellCapacity,
+  deduplicateCells,
   deduplicateList,
   fetchTypeIdCellDeps,
   isLockArgsSizeExceeded,
@@ -18,7 +19,7 @@ import {
   genRgbppLockScript,
   throwErrorWhenRgbppCellsInvalid,
   isRgbppCapacitySufficientForChange,
-  isStandardUDTTypeSupported,
+  selectXudtCellDeps,
   isOfflineMode,
   adjustVirtualTxForTxFee,
   calculateCellOccupiedCapacity,
@@ -56,7 +57,7 @@ export const genBtcJumpCkbVirtualTx = async ({
   const xudtType = blockchain.Script.unpack(xudtTypeBytes) as CKBComponents.Script;
   const isOffline = isOfflineMode(vendorCellDeps);
 
-  if (!isUDTTypeSupported(xudtType, isMainnet, isOffline)) {
+  if (!isUDTTypeSupported(xudtType, isMainnet, isOffline, vendorCellDeps)) {
     throw new TypeAssetNotSupportedError('The type script asset is not supported now');
   }
 
@@ -68,15 +69,15 @@ export const genBtcJumpCkbVirtualTx = async ({
   for await (const rgbppLock of rgbppLocks) {
     const cells = await collector.getCells({ lock: rgbppLock, isDataMustBeEmpty: false });
 
-    throwErrorWhenRgbppCellsInvalid(cells, xudtTypeBytes, isMainnet, isOffline);
+    throwErrorWhenRgbppCellsInvalid(cells, xudtTypeBytes, isMainnet, isOffline, vendorCellDeps);
 
     const targetCells = cells!.filter((cell) => isScriptEqual(cell.output.type!, xudtTypeBytes));
     const otherTypeCells = cells!.filter((cell) => !isScriptEqual(cell.output.type!, xudtTypeBytes));
     rgbppTargetCells = [...rgbppTargetCells, ...targetCells];
     rgbppOtherTypeCells = [...rgbppOtherTypeCells, ...otherTypeCells];
   }
-  rgbppTargetCells = rgbppTargetCells.sort(compareInputs);
-  rgbppOtherTypeCells = rgbppOtherTypeCells.sort(compareInputs);
+  rgbppTargetCells = deduplicateCells(rgbppTargetCells).sort(compareInputs);
+  rgbppOtherTypeCells = deduplicateCells(rgbppOtherTypeCells).sort(compareInputs);
 
   const {
     inputs,
@@ -87,8 +88,6 @@ export const genBtcJumpCkbVirtualTx = async ({
     needAmount: transferAmount,
   });
   let sumInputsCapacity = sumUdtCapacity;
-
-  throwErrorWhenTxInputsExceeded(inputs.length);
 
   const rgbppCellCapacity = calculateRgbppCellCapacity(xudtType);
 
@@ -144,7 +143,8 @@ export const genBtcJumpCkbVirtualTx = async ({
   const outputs = [btcTimeLockOutput, udtChangeOutput].filter((o): o is CKBComponents.CellOutput => o !== null);
   const outputsData = [btcTimeLockOutputData, udtChangeOutputData].filter((d): d is Hex => d !== null);
 
-  const targetRgbppOutputLen = outputs.length;
+  // Only the RGB++ lock outputs have BTC outputs: the BTC time lock output has none, the change output (if any) has Vouts[1]
+  const targetRgbppOutputLen = needRgbppChange ? 1 : 0;
   for (const [index, otherRgbppCell] of rgbppOtherTypeCells.entries()) {
     inputs.push({
       previousOutput: otherRgbppCell.outPoint,
@@ -158,15 +158,13 @@ export const genBtcJumpCkbVirtualTx = async ({
     });
     outputsData.push(otherRgbppCell.outputData);
   }
+  // The inputs include the non-target RGBPP cells
+  throwErrorWhenTxInputsExceeded(inputs.length);
 
-  const isStandardUDT = isStandardUDTTypeSupported(xudtType, isMainnet);
+  const otherTypes = rgbppOtherTypeCells.map((cell) => cell.output.type!);
   const cellDeps = await fetchTypeIdCellDeps(
     isMainnet,
-    {
-      rgbpp: true,
-      xudt: isStandardUDT,
-      compatibleXudtCodeHashes: isStandardUDT ? [] : [xudtType.codeHash],
-    },
+    { rgbpp: true, ...selectXudtCellDeps([xudtType, ...otherTypes], isMainnet) },
     btcTestnetType,
     vendorCellDeps,
   );
@@ -178,10 +176,10 @@ export const genBtcJumpCkbVirtualTx = async ({
   const lockArgsSet: Set<string> = new Set();
   const allRgbppCells = rgbppTargetCells.concat(rgbppOtherTypeCells);
   for (const cell of allRgbppCells) {
-    if (lockArgsSet.has(cell.output.lock.args)) {
+    if (lockArgsSet.has(cell.output.lock.args.toLowerCase())) {
       witnesses.push('0x');
     } else {
-      lockArgsSet.add(cell.output.lock.args);
+      lockArgsSet.add(cell.output.lock.args.toLowerCase());
       witnesses.push(RGBPP_WITNESS_PLACEHOLDER);
     }
   }

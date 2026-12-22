@@ -1,14 +1,27 @@
 import { IndexerCell } from '../types/collector';
 import { Collector } from './index';
-import { isScriptEqual } from '../utils/ckb-tx';
+import { deduplicateCells, isScriptEqual } from '../utils/ckb-tx';
+import { encodeOutPointKey } from '../utils/id';
 import { Hex } from '../types';
 
+/**
+ * A collector that answers from the cells it is given, without network requests.
+ *
+ * For RGB++ transactions, provide ALL the live cells of each RGB++ lock (BTC UTXO), not only the cells of the
+ * target type: the BTC transaction spends the whole UTXO, so the builders must see every cell bound to it,
+ * either to re-create it or to reject the transaction. A cell that is not provided cannot be protected, and
+ * stays bound to the spent UTXO. With an online collector, query them with `{ lock, isDataMustBeEmpty: false }`.
+ */
 export class OfflineCollector extends Collector {
   private cells: IndexerCell[];
+  // Map<normalized out point key, cell>, so a cell is found by any equivalent form of its out point
+  private cellByOutPoint: Map<string, IndexerCell>;
 
   constructor(cells: IndexerCell[]) {
     super({ ckbNodeUrl: '', ckbIndexerUrl: '' });
-    this.cells = cells;
+    // The same cell given twice (e.g. merged from overlapping queries) must not be collected twice
+    this.cells = deduplicateCells(cells);
+    this.cellByOutPoint = new Map(this.cells.map((cell) => [encodeOutPointKey(cell.outPoint), cell]));
   }
 
   getCkb(): never {
@@ -70,9 +83,7 @@ export class OfflineCollector extends Collector {
 
   // https://github.com/nervosnetwork/ckb/blob/master/rpc/README.md#method-get_live_cell
   async getLiveCell(outPoint: CKBComponents.OutPoint, withData = true): Promise<CKBComponents.LiveCell> {
-    const cell = this.cells.find((cell) => {
-      return outPoint.txHash === cell.outPoint.txHash && outPoint.index === cell.outPoint.index;
-    });
+    const cell = this.cellByOutPoint.get(encodeOutPointKey(outPoint));
     if (!cell) {
       throw new Error(
         `Cell corresponding to the outPoint: {txHash: ${outPoint.txHash}, index: ${outPoint.index}} not found`,

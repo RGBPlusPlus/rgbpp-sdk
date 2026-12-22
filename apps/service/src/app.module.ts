@@ -46,9 +46,10 @@ import { envSchema } from './env';
       provide: 'BTC_ASSETS_API',
       useFactory: (configService: ConfigService) => {
         const url = configService.get('BTC_SERVICE_URL');
-        const token = configService.get('BTC_SERVICE_TOKEN');
-        const origin = configService.get('BTC_SERVICE_ORIGIN');
-        return BtcAssetsApi.fromToken(url, token, origin);
+        // The token and the origin are optional, an empty value in the .env file means not set
+        const token = configService.get('BTC_SERVICE_TOKEN') || undefined;
+        const origin = configService.get('BTC_SERVICE_ORIGIN') || undefined;
+        return new BtcAssetsApi({ url, token, origin });
       },
       inject: [ConfigService],
     },

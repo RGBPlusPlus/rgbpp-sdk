@@ -39,6 +39,11 @@ export class BtcAssetsApi extends BtcAssetsApiBase implements BtcApis, RgbppApis
    * Base
    */
 
+  /**
+   * Create a client that sends the given token with every request.
+   * The token is optional for a service that requires no JWT (e.g. the public BTC Assets API):
+   * use `new BtcAssetsApi({ url })` to access it without a token.
+   */
   static fromToken(url: string, token: string, origin?: string) {
     return new BtcAssetsApi({ url, token, origin });
   }
@@ -63,7 +68,7 @@ export class BtcAssetsApi extends BtcAssetsApiBase implements BtcApis, RgbppApis
     return this.request<BtcApiBlockHash>(`/bitcoin/v1/block/height/${height}`);
   }
 
-  getBtcBlockTransactionIdsByHash(blockHash: number) {
+  getBtcBlockTransactionIdsByHash(blockHash: string | number) {
     return this.request<BtcApiBlockTransactionIds>(`/bitcoin/v1/block/${blockHash}/txids`);
   }
 

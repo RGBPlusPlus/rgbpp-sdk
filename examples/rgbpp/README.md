@@ -6,7 +6,7 @@
   - If you want to get the latest compatible xUDT list, `CompatibleXUDTRegistry.refreshCache` should be called first
 
 > [!TIP]
-> All the parameters of the examples should be repalced with your own, including BTC private key, CKB private key, BTC Service origin, BTC Service token, BTC UTXO, xUDT type args, Spore type args, etc. 
+> All the parameters of the examples should be replaced with your own, including BTC private key, CKB private key, BTC UTXO, xUDT type args, Spore type args, etc. The BTC Service token and origin are optional: the public services need no token.
 
 > Please confirm whether the parameters are correct according to the code comments
 
@@ -62,12 +62,12 @@ BTC_ADDRESS_TYPE=P2WPKH
 # The BTC Signet Service url is: https://api.signet.rgbpp.io
 VITE_BTC_SERVICE_URL=https://api.signet.rgbpp.io
 
-# The BTC assets api token which should match IS_MAINNET and BTC_TESTNET_TYPE
-# To get an access token, please refer to https://github.com/ckb-cell/rgbpp-sdk/tree/develop/packages/service#get-an-access-token
+# Optional, the BTC assets api token which should match IS_MAINNET and BTC_TESTNET_TYPE
+# The public services need no token, leave it empty unless your service requires one: https://github.com/ckb-cell/rgbpp-sdk/tree/develop/packages/service#with-an-access-token
 VITE_BTC_SERVICE_TOKEN=
 
-# The BTC assets api origin which should match IS_MAINNET and BTC_TESTNET_TYPE
-VITE_BTC_SERVICE_ORIGIN=https://btc-test.app
+# Optional, the BTC assets api origin which should match `VITE_BTC_SERVICE_TOKEN`, leave it empty without a token
+VITE_BTC_SERVICE_ORIGIN=
 ```
 
 ## RGB++ xUDT Examples

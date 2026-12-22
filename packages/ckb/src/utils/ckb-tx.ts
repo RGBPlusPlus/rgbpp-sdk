@@ -11,7 +11,8 @@ import {
 } from '@nervosnetwork/ckb-sdk-utils';
 import signWitnesses from '@nervosnetwork/ckb-sdk-core/lib/signWitnesses';
 import { RawClusterData, packRawClusterData, SporeDataProps, packRawSporeData } from '@spore-sdk/core';
-import { remove0x, u64ToLe } from './hex';
+import { append0x, remove0x, u64ToLe } from './hex';
+import { encodeOutPointKey, normalizeOutPoint } from './id';
 import {
   CKB_UNIT,
   UNLOCKABLE_LOCK_SCRIPT,
@@ -25,7 +26,7 @@ import { Hex, IndexerCell, RgbppTokenInfo } from '../types';
 import { encodeRgbppTokenInfo, genBtcTimeLockScript } from './rgbpp';
 import { Collector } from '../collector';
 import { NoLiveCellError } from '../error';
-import { CompatibleXUDTRegistry } from './cell-dep';
+import { CellDepsObject, CellDepsSelected, CompatibleXUDTRegistry } from './cell-dep';
 
 export { serializeScript };
 
@@ -62,10 +63,15 @@ export const isTokenMetadataType = (type: CKBComponents.Script, isMainnet: boole
  *
  * @param type - The UDT type script to check for compatibility.
  * @param offline - Whether to use the offline mode.
+ * @param vendorCellDeps - In offline mode, the xUDTs in its `compatibleXudt` are also supported.
  * @returns A boolean indicating whether the provided UDT type script is supported.
  */
-export const isCompatibleUDTTypesSupported = (type: CKBComponents.Script, offline?: boolean): boolean => {
-  const compatibleList = CompatibleXUDTRegistry.getCompatibleTokens(offline);
+export const isCompatibleUDTTypesSupported = (
+  type: CKBComponents.Script,
+  offline?: boolean,
+  vendorCellDeps?: CellDepsObject,
+): boolean => {
+  const compatibleList = CompatibleXUDTRegistry.getCompatibleTokens(offline, vendorCellDeps);
   const compatibleXudtTypeBytes = compatibleList.map((script) => serializeScript(script));
   const typeAsset = serializeScript({
     ...type,
@@ -83,8 +89,25 @@ export const isStandardUDTTypeSupported = (type: CKBComponents.Script, isMainnet
   return xudtType === typeAsset;
 };
 
-export const isUDTTypeSupported = (type: CKBComponents.Script, isMainnet: boolean, offline?: boolean): boolean => {
-  return isStandardUDTTypeSupported(type, isMainnet) || isCompatibleUDTTypesSupported(type, offline);
+export const isUDTTypeSupported = (
+  type: CKBComponents.Script,
+  isMainnet: boolean,
+  offline?: boolean,
+  vendorCellDeps?: CellDepsObject,
+): boolean => {
+  return isStandardUDTTypeSupported(type, isMainnet) || isCompatibleUDTTypesSupported(type, offline, vendorCellDeps);
+};
+
+// Selects the type script cell deps of all the given xUDT type scripts (the target and the preserved non-target cells)
+export const selectXudtCellDeps = (
+  types: CKBComponents.Script[],
+  isMainnet: boolean,
+): Pick<CellDepsSelected, 'xudt' | 'compatibleXudtCodeHashes'> => {
+  const compatibleTypes = types.filter((type) => !isStandardUDTTypeSupported(type, isMainnet));
+  return {
+    xudt: compatibleTypes.length < types.length,
+    compatibleXudtCodeHashes: Array.from(new Set(compatibleTypes.map((type) => type.codeHash.toLowerCase()))),
+  };
 };
 
 export const isSporeTypeSupported = (type: CKBComponents.Script, isMainnet: boolean): boolean => {
@@ -105,8 +128,13 @@ export const isClusterSporeTypeSupported = (type: CKBComponents.Script, isMainne
   return isSporeTypeSupported(type, isMainnet) || clusterType === typeAsset;
 };
 
-export const isTypeAssetSupported = (type: CKBComponents.Script, isMainnet: boolean, offline?: boolean): boolean => {
-  return isUDTTypeSupported(type, isMainnet, offline) || isClusterSporeTypeSupported(type, isMainnet);
+export const isTypeAssetSupported = (
+  type: CKBComponents.Script,
+  isMainnet: boolean,
+  offline?: boolean,
+  vendorCellDeps?: CellDepsObject,
+): boolean => {
+  return isUDTTypeSupported(type, isMainnet, offline, vendorCellDeps) || isClusterSporeTypeSupported(type, isMainnet);
 };
 
 const CELL_CAPACITY_SIZE = 8;
@@ -212,15 +240,40 @@ export const calculateCellOccupiedCapacity = (cell: IndexerCell): bigint => {
   return BigInt(cellSize) * CKB_UNIT;
 };
 
+// Deduplicates hex strings (e.g. RGB++ lock args), ignoring their case and the 0x prefix.
+// The result is in lower case with the 0x prefix.
 export const deduplicateList = (rgbppLockArgsList: Hex[]): Hex[] => {
-  return Array.from(new Set(rgbppLockArgsList));
+  return Array.from(new Set(rgbppLockArgsList.map((hex) => append0x(remove0x(hex)).toLowerCase())));
 };
 
-// Compare the whole script
+// Deduplicates cells by the normalized out point, keeping the first of each. The same cell may be collected more
+// than once, e.g. when a data source returns it twice, and using it twice would count its amount twice and build
+// a transaction with duplicate inputs. Cells without an out point are all kept.
+// The returned cells are copies with normalized out points (see normalizeOutPoint()): these out points become
+// the inputs of a transaction, where another form (e.g. a 0X prefix) is not valid.
+export const deduplicateCells = <T extends { outPoint?: { txHash: string; index: string } }>(cells: T[]): T[] => {
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const cell of cells) {
+    if (!cell.outPoint) {
+      result.push(cell);
+      continue;
+    }
+    const outPoint = { ...cell.outPoint, ...normalizeOutPoint(cell.outPoint) };
+    const key = encodeOutPointKey(outPoint);
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push({ ...cell, outPoint });
+    }
+  }
+  return result;
+};
+
+// Compare the whole script, ignoring the case of the hex strings
 export const isScriptEqual = (s1: Hex | CKBComponents.Script, s2: Hex | CKBComponents.Script) => {
   const temp1 = typeof s1 === 'string' ? remove0x(s1) : remove0x(serializeScript(s1));
   const temp2 = typeof s2 === 'string' ? remove0x(s2) : remove0x(serializeScript(s2));
-  return temp1 === temp2;
+  return temp1.toLowerCase() === temp2.toLowerCase();
 };
 
 /**

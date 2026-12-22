@@ -45,7 +45,9 @@ const distributeRgbppAssetOnBtc = async ({ rgbppLockArgsList, receivers, xudtTyp
 
   const rgbppLocks = rgbppLockArgsList.map((args) => genRgbppLockScript(args, isMainnet, BTC_TESTNET_TYPE));
   const { collector: offlineCollector } = await initOfflineCkbCollector([
-    ...rgbppLocks.map((lock) => ({ lock, type: xudtType })),
+    // Load all the cells of each RGB++ lock, not only the target xUDT: the BTC transaction spends the whole UTXO,
+    // so the builder must see every cell bound to it
+    ...rgbppLocks.map((lock) => ({ lock, isDataMustBeEmpty: false })),
     { lock: addressToScript(ckbAddress) },
   ]);
 

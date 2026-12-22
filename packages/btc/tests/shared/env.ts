@@ -6,11 +6,13 @@ export const networkType = NetworkType.TESTNET;
 export const config = networkTypeToConfig(networkType);
 export const network = config.network;
 
-export const service = BtcAssetsApi.fromToken(
-  process.env.VITE_BTC_SERVICE_URL!,
-  process.env.VITE_BTC_SERVICE_TOKEN!,
-  process.env.VITE_BTC_SERVICE_ORIGIN!,
-);
+// The token is optional: the public BTC Assets API needs no JWT, so without VITE_BTC_SERVICE_TOKEN
+// (e.g. a PR from a fork has no secrets) the requests are sent without a token
+export const service = new BtcAssetsApi({
+  url: process.env.VITE_BTC_SERVICE_URL!,
+  token: process.env.VITE_BTC_SERVICE_TOKEN || undefined,
+  origin: process.env.VITE_BTC_SERVICE_ORIGIN || undefined,
+});
 
 export const source = new DataSource(service, networkType);
 

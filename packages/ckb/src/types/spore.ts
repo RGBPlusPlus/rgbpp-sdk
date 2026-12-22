@@ -24,7 +24,7 @@ export interface CreateClusterCkbVirtualTxParams {
    * Vendor cell deps provided by the caller.
    * These cell deps belong to scripts that may be upgraded in the future.
    * Please ensure the cell dep information is up to date. The latest cell dep information is maintained at:
-   * https://raw.githubusercontent.com/utxostack/typeid-contract-cell-deps/main/deployment/cell-deps.json.
+   * https://raw.githubusercontent.com/RGBPlusPlus/typeid-contract-cell-deps/main/deployment/cell-deps.json.
    */
   vendorCellDeps?: CellDepsObject;
 }
@@ -60,7 +60,7 @@ export interface CreateSporeCkbVirtualTxParams {
    * Vendor cell deps provided by the caller.
    * These cell deps belong to scripts that may be upgraded in the future.
    * Please ensure the cell dep information is up to date. The latest cell dep information is maintained at:
-   * https://raw.githubusercontent.com/utxostack/typeid-contract-cell-deps/main/deployment/cell-deps.json.
+   * https://raw.githubusercontent.com/RGBPlusPlus/typeid-contract-cell-deps/main/deployment/cell-deps.json.
    */
   vendorCellDeps?: CellDepsObject;
 }
@@ -137,7 +137,7 @@ export interface TransferSporeCkbVirtualTxParams {
    * Vendor cell deps provided by the caller.
    * These cell deps belong to scripts that may be upgraded in the future.
    * Please ensure the cell dep information is up to date. The latest cell dep information is maintained at:
-   * https://raw.githubusercontent.com/utxostack/typeid-contract-cell-deps/main/deployment/cell-deps.json.
+   * https://raw.githubusercontent.com/RGBPlusPlus/typeid-contract-cell-deps/main/deployment/cell-deps.json.
    */
   vendorCellDeps?: CellDepsObject;
 }
@@ -179,7 +179,7 @@ export interface LeapSporeFromBtcToCkbVirtualTxParams {
    * Vendor cell deps provided by the caller.
    * These cell deps belong to scripts that may be upgraded in the future.
    * Please ensure the cell dep information is up to date. The latest cell dep information is maintained at:
-   * https://raw.githubusercontent.com/utxostack/typeid-contract-cell-deps/main/deployment/cell-deps.json.
+   * https://raw.githubusercontent.com/RGBPlusPlus/typeid-contract-cell-deps/main/deployment/cell-deps.json.
    */
   vendorCellDeps?: CellDepsObject;
 }

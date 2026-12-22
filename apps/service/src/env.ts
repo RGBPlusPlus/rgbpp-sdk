@@ -5,7 +5,8 @@ export const envSchema = z.object({
   CKB_RPC_URL: z.string().default('https://testnet.ckb.dev'),
 
   BTC_SERVICE_URL: z.string(),
-  BTC_SERVICE_TOKEN: z.string(),
-  BTC_SERVICE_ORIGIN: z.string(),
+  // Optional: the public BTC Assets API needs no token, and the origin is only used to verify a token
+  BTC_SERVICE_TOKEN: z.string().optional(),
+  BTC_SERVICE_ORIGIN: z.string().optional(),
   BTC_TESTNET_TYPE: z.string().default('Testnet3'),
 });

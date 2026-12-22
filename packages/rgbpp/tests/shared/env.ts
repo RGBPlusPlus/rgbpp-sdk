@@ -12,8 +12,8 @@ const EnvSchema = z
     VITE_CKB_NODE_URL: z.string().url(),
     VITE_CKB_INDEXER_URL: z.string().url(),
     VITE_BTC_SERVICE_URL: z.string().url(),
-    VITE_BTC_SERVICE_TOKEN: z.string(),
-    VITE_BTC_SERVICE_ORIGIN: z.string(),
+    VITE_BTC_SERVICE_TOKEN: z.string().optional(),
+    VITE_BTC_SERVICE_ORIGIN: z.string().optional(),
   })
   .transform((env) => {
     return {
@@ -36,7 +36,13 @@ export const isMainnet = env.IS_MAINNET;
  * BTC
  */
 export const btcNetworkType = isMainnet ? NetworkType.MAINNET : NetworkType.TESTNET;
-export const btcService = BtcAssetsApi.fromToken(env.BTC_SERVICE_URL, env.BTC_SERVICE_TOKEN, env.BTC_SERVICE_ORIGIN);
+// The token is optional: the public BTC Assets API needs no JWT, so without VITE_BTC_SERVICE_TOKEN
+// (e.g. a PR from a fork has no secrets) the requests are sent without a token
+export const btcService = new BtcAssetsApi({
+  url: env.BTC_SERVICE_URL,
+  token: env.BTC_SERVICE_TOKEN || undefined,
+  origin: env.BTC_SERVICE_ORIGIN || undefined,
+});
 export const btcSource = new DataSource(btcService, btcNetworkType);
 export const btcConfig = networkTypeToConfig(btcNetworkType);
 

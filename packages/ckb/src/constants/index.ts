@@ -27,12 +27,12 @@ const TestnetInfo = {
   } as CKBComponents.Script,
 
   RgbppLockDep: {
-    outPoint: { txHash: '0x0d1567da0979f78b297d5311442669fbd1bd853c8be324c5ab6da41e7a1ed6e5', index: '0x0' },
+    outPoint: { txHash: '0x43eec662dba4416b2acefb978df762f86a2e8eade2da815152081030f8adf74d', index: '0x0' },
     depType: 'code',
   } as CKBComponents.CellDep,
 
   RgbppLockConfigDep: {
-    outPoint: { txHash: '0x0d1567da0979f78b297d5311442669fbd1bd853c8be324c5ab6da41e7a1ed6e5', index: '0x1' },
+    outPoint: { txHash: '0x43eec662dba4416b2acefb978df762f86a2e8eade2da815152081030f8adf74d', index: '0x1' },
     depType: 'code',
   } as CKBComponents.CellDep,
 
@@ -43,12 +43,12 @@ const TestnetInfo = {
   } as CKBComponents.Script,
 
   BtcTimeLockDep: {
-    outPoint: { txHash: '0x8fb747ff0416a43e135c583b028f98c7b81d3770551b196eb7ba1062dd9acc94', index: '0x0' },
+    outPoint: { txHash: '0x4c910ae05c6d5255d17732fe370218af1bbeb5adf9aa2242b61bae791dc4cdc1', index: '0x0' },
     depType: 'code',
   } as CKBComponents.CellDep,
 
   BtcTimeLockConfigDep: {
-    outPoint: { txHash: '0x8fb747ff0416a43e135c583b028f98c7b81d3770551b196eb7ba1062dd9acc94', index: '0x1' },
+    outPoint: { txHash: '0x4c910ae05c6d5255d17732fe370218af1bbeb5adf9aa2242b61bae791dc4cdc1', index: '0x1' },
     depType: 'code',
   } as CKBComponents.CellDep,
 
@@ -175,12 +175,12 @@ const MainnetInfo = {
   } as CKBComponents.Script,
 
   RgbppLockDep: {
-    outPoint: { txHash: '0xcb4d9f9726e66306bfda6359d39d3bea8b4e5345d0f95f26a3e51626ebe82a63', index: '0x0' },
+    outPoint: { txHash: '0x52e22723e84433e8b375c175f4bf3a071be81e138b0a2c83cd7838443912ecc7', index: '0x0' },
     depType: 'code',
   } as CKBComponents.CellDep,
 
   RgbppLockConfigDep: {
-    outPoint: { txHash: '0xcb4d9f9726e66306bfda6359d39d3bea8b4e5345d0f95f26a3e51626ebe82a63', index: '0x1' },
+    outPoint: { txHash: '0x52e22723e84433e8b375c175f4bf3a071be81e138b0a2c83cd7838443912ecc7', index: '0x1' },
     depType: 'code',
   } as CKBComponents.CellDep,
 
@@ -191,12 +191,12 @@ const MainnetInfo = {
   } as CKBComponents.Script,
 
   BtcTimeLockDep: {
-    outPoint: { txHash: '0x3d1c26b966504b09253ad84173bf3baa7b8135c5ff520c32cf70b631c1d08b9b', index: '0x0' },
+    outPoint: { txHash: '0x8b0458225443dcbdb1329f742ba7f7d4cef19ba073235bb59422aa4a808eec18', index: '0x0' },
     depType: 'code',
   } as CKBComponents.CellDep,
 
   BtcTimeLockConfigDep: {
-    outPoint: { txHash: '0x3d1c26b966504b09253ad84173bf3baa7b8135c5ff520c32cf70b631c1d08b9b', index: '0x1' },
+    outPoint: { txHash: '0x8b0458225443dcbdb1329f742ba7f7d4cef19ba073235bb59422aa4a808eec18', index: '0x1' },
     depType: 'code',
   } as CKBComponents.CellDep,
 

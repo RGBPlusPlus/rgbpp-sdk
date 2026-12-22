@@ -9,6 +9,7 @@
     "build": "pnpm run --r --filter \"./{packages,apps,examples,tests}/**\" build",
     "build:packages": "pnpm run --r --filter \"./packages/**\" build",
     "test:packages": "pnpm run --r --filter \"./packages/**\" test",
+    "test:types": "pnpm run --r --filter \"./packages/**\" test:types",
     "test:service": "pnpm run --r --filter=./apps/service test",
     "dev:service": "pnpm run --r --filter=./apps/service dev",
     "lint": "eslint {packages,apps,examples,tests}/**/*.ts && prettier --check '{packages,apps,examples,tests}/**/*.ts'",

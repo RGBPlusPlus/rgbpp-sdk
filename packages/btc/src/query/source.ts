@@ -12,7 +12,7 @@ import { ErrorCodes, TxBuildError } from '../error';
 import { TxAddressOutput } from '../transaction/build';
 import { isOpReturnScriptPubkey } from '../transaction/embed';
 import { addressToScriptPublicKeyHex, getAddressType } from '../address';
-import { remove0x } from '../utils';
+import { encodeUtxoId, normalizeTxid } from '../utils';
 import { DataCache } from './cache';
 
 export class DataSource {
@@ -42,7 +42,7 @@ export class DataSource {
   // Both unspent or unspendable output can be queried from the API.
   // When set "confirmed = true", will throw error if the output is unconfirmed.
   async getOutput(hash: string, index: number, requireConfirmed?: boolean): Promise<Output | Utxo | undefined> {
-    const txId = remove0x(hash);
+    const txId = normalizeTxid(hash);
     const tx = await this.service.getBtcTransaction(txId);
     if (!tx) {
       return undefined;
@@ -76,7 +76,7 @@ export class DataSource {
   }
 
   async isTransactionConfirmed(hash: string): Promise<boolean> {
-    const tx = await this.service.getBtcTransaction(remove0x(hash));
+    const tx = await this.service.getBtcTransaction(normalizeTxid(hash));
     return tx.status.confirmed;
   }
 
@@ -84,6 +84,8 @@ export class DataSource {
     const utxos = await this.service.getBtcUtxos(address, params);
 
     const scriptPk = addressToScriptPublicKeyHex(address, this.networkType);
+    // The service may return the same UTXO more than once: return it once
+    const utxoIds = new Set<string>();
     return utxos
       .sort((a, b) => {
         const aBlockHeight = a.status.block_height;
@@ -97,11 +99,16 @@ export class DataSource {
         return {
           address,
           scriptPk,
-          txid: row.txid,
+          // The txid is used as it is from here on (IDs, comparisons, PSBT inputs), so return it in one form
+          txid: normalizeTxid(row.txid),
           vout: row.vout,
           value: row.value,
           addressType: getAddressType(address),
         };
+      })
+      .filter((utxo) => {
+        const utxoId = encodeUtxoId(utxo.txid, utxo.vout);
+        return utxoIds.has(utxoId) ? false : !!utxoIds.add(utxoId);
       });
   }
 
@@ -121,7 +128,9 @@ export class DataSource {
     exceedSatoshi: number;
   }> {
     const allowInsufficient = props.allowInsufficient ?? false;
-    const excludeUtxos = props.excludeUtxos ?? [];
+    // Compare UTXOs by ID, which ignores the case and the 0x prefix of the txid.
+    // A collected UTXO is added to the set, so a UTXO that is in the list twice is counted and spent once.
+    const skipUtxoIds = new Set((props.excludeUtxos ?? []).map((utxo) => encodeUtxoId(utxo.txid, utxo.vout)));
 
     const utxos = await this.cache.optionalCacheUtxos({
       key: props.internalCacheKey,
@@ -140,15 +149,14 @@ export class DataSource {
       if (collectedAmount >= props.targetAmount) {
         break;
       }
-      if (excludeUtxos.length > 0) {
-        const excluded = excludeUtxos.find((exclude) => {
-          return exclude.txid === utxo.txid && exclude.vout === utxo.vout;
-        });
-        if (excluded) {
-          continue;
-        }
+      const utxoId = encodeUtxoId(utxo.txid, utxo.vout);
+      if (skipUtxoIds.has(utxoId)) {
+        continue;
       }
-      collected.push(utxo);
+      skipUtxoIds.add(utxoId);
+      // The list may come from a cache or from a data source with its own getUtxos(), with txids in any form:
+      // return them normalized, as they become the inputs of a transaction
+      collected.push({ ...utxo, txid: normalizeTxid(utxo.txid) });
       collectedAmount += utxo.value;
     }
 

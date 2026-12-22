@@ -13,6 +13,7 @@ import {
   Collector,
   Hex,
   OfflineCollector,
+  deduplicateCells,
   remove0x,
   unpackRgbppLockArgs,
   fetchCellDepsJson,
@@ -49,8 +50,9 @@ export const ckbAddress = scriptToAddress(secp256k1Lock, isMainnet);
 export const BTC_PRIVATE_KEY = process.env.BTC_PRIVATE_KEY!;
 export const BTC_TESTNET_TYPE = process.env.BTC_TESTNET_TYPE! as BTCTestnetType;
 export const BTC_SERVICE_URL = process.env.VITE_BTC_SERVICE_URL!;
-export const BTC_SERVICE_TOKEN = process.env.VITE_BTC_SERVICE_TOKEN!;
-export const BTC_SERVICE_ORIGIN = process.env.VITE_BTC_SERVICE_ORIGIN!;
+// Optional: the public BTC Assets API needs no token, and the origin is only used to verify a token
+export const BTC_SERVICE_TOKEN = process.env.VITE_BTC_SERVICE_TOKEN || undefined;
+export const BTC_SERVICE_ORIGIN = process.env.VITE_BTC_SERVICE_ORIGIN || undefined;
 
 // Read more about the available address types:
 // - P2WPKH: https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki#p2wpkh
@@ -59,10 +61,16 @@ const addressType = process.env.BTC_ADDRESS_TYPE === 'P2TR' ? AddressType.P2TR :
 export const networkType = isMainnet ? NetworkType.MAINNET : NetworkType.TESTNET;
 export const btcAccount = createBtcAccount(BTC_PRIVATE_KEY, addressType, networkType);
 
-export const btcService = BtcAssetsApi.fromToken(BTC_SERVICE_URL, BTC_SERVICE_TOKEN, BTC_SERVICE_ORIGIN);
+export const btcService = new BtcAssetsApi({
+  url: BTC_SERVICE_URL,
+  token: BTC_SERVICE_TOKEN,
+  origin: BTC_SERVICE_ORIGIN,
+});
 export const btcDataSource = new DataSource(btcService, networkType);
 
 // offline data source
+// For RGB++ locks, query all the cells of the lock with `{ lock, isDataMustBeEmpty: false }` (no type filter),
+// so the builders can see every cell bound to the BTC UTXO
 export const initOfflineCkbCollector = async (
   queries: {
     lock?: CKBComponents.Script;
@@ -72,7 +80,7 @@ export const initOfflineCkbCollector = async (
     withEmptyType?: boolean;
   }[],
 ) => {
-  const cells = (
+  const queriedCells = (
     await Promise.all(
       queries.map(async (query) => {
         let cells = await collector.getCells(query);
@@ -89,6 +97,8 @@ export const initOfflineCkbCollector = async (
       }),
     )
   ).flat();
+  // The queries may overlap, and the same cell must not be loaded twice
+  const cells = deduplicateCells(queriedCells);
 
   return {
     cells,

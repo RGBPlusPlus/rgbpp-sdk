@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bitcoin, decodeUtxoId, encodeUtxoId, transactionToHex } from '../src';
+import { bitcoin, decodeUtxoId, encodeUtxoId, remove0x, transactionToHex } from '../src';
 
 describe('Utils', () => {
   it('transactionToHex()', () => {
@@ -19,6 +19,14 @@ describe('Utils', () => {
       '0200000001177e673414fb4a393f0e1faf27a317d92e9f1a7b9a3ff36713d46ef5b7a1a6190100000000ffffffff020000000000000000226a20849f5b17209de17af5a94f0111e2ba03d1409da87a0f06894abb85b3b5024726df3c0f000000000016001462fc12a35b779f0cf7edcb9690be19b0386e0f9a00000000',
     );
   });
+  it('remove0x()', () => {
+    expect(remove0x('0x1234')).toBe('1234');
+    expect(remove0x('1234')).toBe('1234');
+    // The prefix in upper case is a prefix too
+    expect(remove0x('0X12AB')).toBe('12AB');
+    expect(remove0x('')).toBe('');
+    expect(remove0x('0x')).toBe('');
+  });
   it('encodeUtxoId()', () => {
     expect(encodeUtxoId('0da44932270292fd3a4165f1f7ab81abf69b951e1e7d3b5c012e00a291c6b222', 0)).toEqual(
       '0da44932270292fd3a4165f1f7ab81abf69b951e1e7d3b5c012e00a291c6b222:0',
@@ -29,7 +37,24 @@ describe('Utils', () => {
     expect(encodeUtxoId('0x0da44932270292fd3a4165f1f7ab81abf69b951e1e7d3b5c012e00a291c6b222', 0xffffffff)).toEqual(
       '0da44932270292fd3a4165f1f7ab81abf69b951e1e7d3b5c012e00a291c6b222:4294967295',
     );
+    // The txid is in lower case in the ID, so the same UTXO always has the same ID
+    expect(encodeUtxoId('0DA44932270292FD3A4165F1F7AB81ABF69B951E1E7D3B5C012E00A291C6B222', 0)).toEqual(
+      '0da44932270292fd3a4165f1f7ab81abf69b951e1e7d3b5c012e00a291c6b222:0',
+    );
+    expect(encodeUtxoId('0x0DA44932270292FD3A4165F1F7AB81ABF69B951E1E7D3B5C012E00A291C6B222', 0)).toEqual(
+      '0da44932270292fd3a4165f1f7ab81abf69b951e1e7d3b5c012e00a291c6b222:0',
+    );
+    expect(encodeUtxoId('0X0DA44932270292FD3A4165F1F7AB81ABF69B951E1E7D3B5C012E00A291C6B222', 0)).toEqual(
+      '0da44932270292fd3a4165f1f7ab81abf69b951e1e7d3b5c012e00a291c6b222:0',
+    );
     expect(() => encodeUtxoId('0da44932270292fd3a4165f1f7ab81abf69b951e1e7d3b5c012e00a291c6b22', 0)).toThrowError();
+    // An invalid txid is not repaired: a repeated prefix, whitespace, not hex
+    expect(() =>
+      encodeUtxoId('0x0x0da44932270292fd3a4165f1f7ab81abf69b951e1e7d3b5c012e00a291c6b222', 0),
+    ).toThrowError();
+    expect(() => encodeUtxoId('0x0x0da44932270292fd3a4165f1f7ab81abf69b951e1e7d3b5c012e00a291c6b2', 0)).toThrowError();
+    expect(() => encodeUtxoId(' da44932270292fd3a4165f1f7ab81abf69b951e1e7d3b5c012e00a291c6b222', 0)).toThrowError();
+    expect(() => encodeUtxoId('zza44932270292fd3a4165f1f7ab81abf69b951e1e7d3b5c012e00a291c6b222', 0)).toThrowError();
     expect(() =>
       encodeUtxoId('0da44932270292fd3a4165f1f7ab81abf69b951e1e7d3b5c012e00a291c6b222', 0xffffffff01),
     ).toThrowError();

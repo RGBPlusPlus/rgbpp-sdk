@@ -4,6 +4,7 @@ import {
   calculateRgbppClusterCellCapacity,
   calculateRgbppSporeCellCapacity,
   calculateTransactionFee,
+  deduplicateCells,
   deduplicateList,
   generateUniqueTypeArgs,
   isClusterSporeTypeSupported,
@@ -146,10 +147,55 @@ describe('ckb tx utils', () => {
       '0x01000000c12747f21eb725b02d8ce3fd062547756b30879504093389cd74f9b3cf357f05',
     ];
     expect(1).toBe(deduplicateList(rgbppLockArgsList).length);
+
+    // The same lock args in another case or without the 0x prefix
+    const lockArgs = '0x01000000aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899';
+    expect(
+      deduplicateList([
+        lockArgs,
+        lockArgs.toUpperCase().replace('0X', '0x'),
+        lockArgs.slice(2),
+        lockArgs.toUpperCase(),
+      ]),
+    ).toEqual([lockArgs]);
+  });
+
+  it('deduplicateCells', () => {
+    const txHash = `0x${'ab'.repeat(32)}`;
+    const cells = [
+      { id: 1, outPoint: { txHash, index: '0x1' } },
+      { id: 2, outPoint: { txHash: txHash.toUpperCase().replace('0X', '0x'), index: '0x01' } },
+      { id: 3, outPoint: { txHash: txHash.slice(2), index: '0x1' } },
+      { id: 7, outPoint: { txHash: txHash.toUpperCase(), index: '0X1' } },
+      { id: 4, outPoint: { txHash, index: '0x2' } },
+      { id: 5 },
+      { id: 6 },
+    ];
+    // The first of each out point is kept, and so are the cells without an out point
+    expect(deduplicateCells(cells).map((cell) => cell.id)).toEqual([1, 4, 5, 6]);
+
+    // The kept cells have normalized out points, whatever form the first of them had:
+    // these out points become the inputs of a transaction
+    const upperCaseFirst = [
+      { id: 1, outPoint: { txHash: txHash.toUpperCase(), index: '0X01' } },
+      { id: 2, outPoint: { txHash, index: '0x1' } },
+      { id: 3, outPoint: { txHash: txHash.slice(2).toUpperCase(), index: '0x02' } },
+    ];
+    expect(deduplicateCells(upperCaseFirst)).toEqual([
+      { id: 1, outPoint: { txHash, index: '0x1' } },
+      { id: 3, outPoint: { txHash, index: '0x2' } },
+    ]);
+    // The given cells are not changed
+    expect(upperCaseFirst[0].outPoint.index).toBe('0X01');
+
+    // An invalid out point is not repaired
+    expect(() => deduplicateCells([{ outPoint: { txHash: `0x${txHash}`, index: '0x1' } }])).toThrowError();
+    expect(() => deduplicateCells([{ outPoint: { txHash, index: '0x1 ' } }])).toThrowError();
   });
 
   it('isScriptEqual', () => {
     expect(true).toBe(isScriptEqual('0x1234', '1234'));
+    expect(true).toBe(isScriptEqual('0x12AB', '0x12ab'));
     expect(false).toBe(isScriptEqual('0x1234', '123456'));
     expect(true).toBe(
       isScriptEqual(
@@ -199,7 +245,7 @@ describe('ckb tx utils', () => {
     expect(BigInt(17000000000)).toBe(calculateCellOccupiedCapacity(cell));
   });
 
-  it('checkCkbTxInputsCapacitySufficient', { timeout: 20000 }, async () => {
+  it('checkCkbTxInputsCapacitySufficient', { retry: 3, timeout: 30000 }, async () => {
     const collector = new Collector({
       ckbNodeUrl: 'https://testnet.ckb.dev/rpc',
       ckbIndexerUrl: 'https://testnet.ckb.dev/indexer',

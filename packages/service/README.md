@@ -35,31 +35,38 @@ You can start using the `Bitcoin/RGB++ Assets Service` by accessing one of our d
   - https://api.testnet.rgbpp.io
 - Mainnet: https://api.rgbpp.io
 
-The testnet/signet services are currently public to access. As to the mainnet service, it's currently limited to verified apps only. When your app development is ready on testnet, and requires a mainnet access token, please email us at [buidl@rgbpp.com](mailto:buidl@rgbpp.com) to request a mainnet JWT token. In the email, please provide the following information about your app:
+The services listed above are public: they can be accessed without an access token.
 
-- Name: Your app name, e.g. "rgbpp-app"
-- Domain: Your app domain, e.g. "rgbpp.app"
+A service you deploy yourself may require a JWT, depending on its configuration. In that case, see [With an access token](#with-an-access-token).
 
 ### Initialize the service
 
-#### Browser
-
-Initialize the service with the URL and your access token in browser environment:
+The access token is optional. To access a service that requires no token, such as the public services, initialize the service with the URL only:
 
 ```typescript
 import { BtcAssetsApi } from '@rgbpp-sdk/service';
 
-const service = BtcAssetsApi.fromToken('https://api.testnet.rgbpp.io', 'your_access_token');
+const service = new BtcAssetsApi({ url: 'https://api.testnet.rgbpp.io' });
 ```
 
-#### Node.js
+The requests are then sent without the `authorization` header.
+
+#### With an access token
+
+If your service requires a JWT, initialize the service with the URL and your access token. In browser environment:
+
+```typescript
+import { BtcAssetsApi } from '@rgbpp-sdk/service';
+
+const service = BtcAssetsApi.fromToken('https://your.service.url', 'your_access_token');
+```
 
 When initializing the service in Node.js, you should also pass the `origin` prop:
 
 ```typescript
 import { BtcAssetsApi } from '@rgbpp-sdk/service';
 
-const service = BtcAssetsApi.fromToken('https://api.testnet.rgbpp.io', 'your_access_token', 'https://your_app.origin');
+const service = BtcAssetsApi.fromToken('https://your.service.url', 'your_access_token', 'https://your_app.origin');
 ```
 
 The `origin` prop is used to verify your token's corresponding `domain`.
@@ -71,6 +78,24 @@ Note the format difference `domain` and `origin`:
 
 - `domain`: `your.app`, without protocol (`https://`, `http://`, etc.)
 - `origin`: `https://your.app`, with protocol `https://`
+
+#### Generate an access token from the app name and domain
+
+If the service allows generating tokens (`POST /token/generate`), you can pass the `app` and `domain` props instead of a token.
+The service then generates a token before sending the first request, and sends it with every request:
+
+```typescript
+import { BtcAssetsApi } from '@rgbpp-sdk/service';
+
+const service = new BtcAssetsApi({
+  url: 'https://your.service.url',
+  app: 'your-app',
+  domain: 'your.app',
+  origin: 'https://your.app',
+});
+```
+
+The `app` and `domain` props must be passed together, otherwise the requests throw an `ASSETS_API_INVALID_PARAM` error.
 
 ### Interact with the service
 
@@ -138,7 +163,17 @@ declare class BtcAssetsApi extends BtcAssetsApiBase implements BtcApis, RgbppApi
 ### BtcAssetsApiBase
 
 ```typescript
-declare class BtcAssetsApiBase implements BaseApis {}
+declare class BtcAssetsApiBase implements BaseApis {
+  constructor(props: BtcAssetsApiBaseProps);
+}
+
+interface BtcAssetsApiBaseProps {
+  url: string;
+  token?: string;
+  origin?: string;
+  app?: string;
+  domain?: string;
+}
 ```
 
 ### BaseApis
@@ -171,7 +206,8 @@ interface BtcApis {
   getBtcBlockByHash(blockHash: string): Promise<BtcApiBlock>;
   getBtcBlockHeaderByHash(blockHash: string): Promise<BtcApiBlockHeader>;
   getBtcBlockHashByHeight(blockHeight: number): Promise<BtcApiBlockHash>;
-  getBtcBlockTransactionIdsByHash(blockHash: number): Promise<BtcApiBlockTransactionIds>;
+  // The block hash is a string; a number is still accepted for compatibility, as the parameter was typed as one
+  getBtcBlockTransactionIdsByHash(blockHash: string | number): Promise<BtcApiBlockTransactionIds>;
   getBtcRecommendedFeeRates(): Promise<BtcApiRecommendedFeeRates>;
   getBtcBalance(address: string, params?: BtcApiBalanceParams): Promise<BtcApiBalance>;
   getBtcUtxos(address: string, params?: BtcApiUtxoParams): Promise<BtcApiUtxo[]>;
@@ -253,7 +289,15 @@ interface BtcApiUtxo {
   status: {
     confirmed: boolean;
     block_height: number;
+    /**
+     * May be missing: the service may return only the block height of a confirmed UTXO, so check it before use.
+     * It stays required in the type for compatibility with 0.7.x, and becomes optional in the next breaking version.
+     */
     block_hash: string;
+    /**
+     * May be missing: the service may return only the block height of a confirmed UTXO, so check it before use.
+     * It stays required in the type for compatibility with 0.7.x, and becomes optional in the next breaking version.
+     */
     block_time: number;
   };
 }

@@ -1,15 +1,20 @@
 import { hexToBytes, bytesToHex } from '@nervosnetwork/ckb-sdk-utils';
 import { Hex } from '../types';
 
+// The prefix may be '0x' or '0X'
 export const remove0x = (hex: string): string => {
-  if (hex.startsWith('0x')) {
+  if (/^0x/i.test(hex)) {
     return hex.substring(2);
   }
   return hex;
 };
 
+// The result always starts with '0x': a '0X' prefix is replaced, not prefixed again
 export const append0x = (hex?: string): string => {
-  return hex?.startsWith('0x') ? hex : `0x${hex}`;
+  if (hex?.startsWith('0x')) {
+    return hex;
+  }
+  return hex !== undefined && /^0x/i.test(hex) ? `0x${hex.substring(2)}` : `0x${hex}`;
 };
 
 const ArrayBufferToHex = (arrayBuffer: ArrayBuffer): string => {

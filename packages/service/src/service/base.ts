@@ -1,7 +1,14 @@
 import pickBy from 'lodash/pickBy.js';
 import { isDomain } from '../utils';
 import { BtcAssetsApiError, ErrorCodes } from '../error';
-import { BaseApis, BaseApiRequestOptions, BtcAssetsApiToken, BtcAssetsApiContext, Json } from '../types';
+import {
+  BaseApis,
+  BaseApiRequestOptions,
+  BtcAssetsApiBaseProps,
+  BtcAssetsApiToken,
+  BtcAssetsApiContext,
+  Json,
+} from '../types';
 
 export class BtcAssetsApiBase implements BaseApis {
   public url: string;
@@ -10,7 +17,13 @@ export class BtcAssetsApiBase implements BaseApis {
   public origin?: string;
   private token?: string;
 
-  constructor(props: { url: string; app?: string; domain?: string; origin?: string; token?: string }) {
+  /**
+   * The token is optional: a service that requires no JWT (e.g. the public BTC Assets API) only needs the `url`.
+   * - With a `token`, every request sends it in the `authorization` header.
+   * - With an `app` and a `domain` but no `token`, a token is generated from them before the first request.
+   * - With none of them, requests are sent without the `authorization` header.
+   */
+  constructor(props: BtcAssetsApiBaseProps) {
     this.url = props.url;
     this.app = props.app;
     this.domain = props.domain;
@@ -25,23 +38,27 @@ export class BtcAssetsApiBase implements BaseApis {
 
   async request<T>(route: string, options?: BaseApiRequestOptions): Promise<T> {
     const { requireToken = true, allow404 = false, method = 'GET', headers, params, ...otherOptions } = options ?? {};
-    if (requireToken && !this.token && !(this.app && this.domain)) {
-      throw BtcAssetsApiError.withComment(ErrorCodes.ASSETS_API_INVALID_PARAM, 'app, domain');
-    }
-    if (requireToken && !this.token) {
+    // The token is optional. Generate one only if the client was given an app/domain to generate it from;
+    // with only one of the two, generateToken() throws as the client is misconfigured.
+    // A client with neither a token nor an app/domain sends the request without the authorization header.
+    if (requireToken && !this.token && (this.app || this.domain)) {
       await this.init();
     }
 
     const pickedParams = pickBy(params, (val) => val !== undefined);
     const packedParams = params ? '?' + new URLSearchParams(pickedParams).toString() : '';
     const url = `${this.url}${route}${packedParams}`;
+    // The headers of the request replace the default ones
+    const requestHeaders = toHeaders(headers);
+    if (this.token && !requestHeaders.has('authorization')) {
+      requestHeaders.set('authorization', `Bearer ${this.token}`);
+    }
+    if (this.origin && !requestHeaders.has('origin')) {
+      requestHeaders.set('origin', this.origin);
+    }
     const res = await fetch(url, {
       method,
-      headers: {
-        authorization: this.token ? `Bearer ${this.token}` : undefined,
-        origin: this.origin,
-        ...headers,
-      },
+      headers: requestHeaders,
       ...otherOptions,
     } as RequestInit);
 
@@ -103,13 +120,14 @@ export class BtcAssetsApiBase implements BaseApis {
   }
 
   async post<T>(route: string, options?: BaseApiRequestOptions): Promise<T> {
+    const headers = toHeaders(options?.headers);
+    if (!headers.has('content-type')) {
+      headers.set('content-type', 'application/json');
+    }
     return this.request(route, {
       method: 'POST',
       ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options?.headers,
-      },
+      headers,
     } as BaseApiRequestOptions);
   }
 
@@ -136,6 +154,21 @@ export class BtcAssetsApiBase implements BaseApis {
     const token = await this.generateToken();
     this.token = token.token;
   }
+}
+
+/**
+ * The headers of a request, which are given as an object, a Headers or a list of pairs.
+ * A key of an object without a value is left out: Headers would send it as the string "undefined".
+ */
+function toHeaders(headers?: HeadersInit): Headers {
+  // A Headers (of any implementation, e.g. of node-fetch) and a list of pairs are iterable: only an object is filtered
+  const isIterable = !!headers && typeof (headers as Iterable<unknown>)[Symbol.iterator] === 'function';
+  if (headers && !isIterable) {
+    // Only the own properties, as an object spread and Headers do: pickBy() would also take the inherited ones
+    const entries = Object.entries(headers as Record<string, string | undefined>);
+    return new Headers(entries.filter((entry): entry is [string, string] => entry[1] !== undefined));
+  }
+  return new Headers(headers);
 }
 
 function tryParseBody(body: unknown): Record<string, unknown> | undefined {
