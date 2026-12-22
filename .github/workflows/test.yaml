@@ -49,6 +49,10 @@ jobs:
       - name: Lint packages
         run: pnpm run lint
 
+      # Vitest does not check types: compile the type checks against the built packages
+      - name: Type-check the public types of the packages
+        run: pnpm run test:types
+
       - name: Run unit tests for the packages
         run: pnpm run test:packages
         env:

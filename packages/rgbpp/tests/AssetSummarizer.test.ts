@@ -12,9 +12,8 @@ import {
 // From its own module: '../src' would bring the whole SDK source into a type check of this file
 import type { RgbppTransferAllTxsResult } from '../src/rgbpp/types/xudt';
 
-// Vitest does not check types, and tsconfig.json covers src only. The type checks in this file
-// (old shapes that must stay valid, explicit `undefined` under exactOptionalPropertyTypes) are checked with:
-//   tsc --noEmit --exactOptionalPropertyTypes on a tsconfig that includes only this file
+// Vitest does not check types: this file tests the behavior. The types (old shapes that must stay valid,
+// explicit `undefined` under exactOptionalPropertyTypes) are checked by tests/types, with `pnpm run test:types`
 
 const isMainnet = false;
 // Offline: the support check uses the built-in lists and requests nothing
@@ -93,7 +92,7 @@ describe('AssetSummarizer', () => {
 
   describe('TransactionGroupSummary', () => {
     it('is still the type of a summary that has no xudtAssetsByType', () => {
-      // A type check, see the note on type checks below: these objects were valid before the field existed
+      // These objects were valid before the field existed (the types themselves are checked in tests/types)
       const legacy: TransactionGroupSummary = {
         utxoCount: 0,
         cellCount: 0,
