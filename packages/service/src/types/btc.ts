@@ -3,7 +3,8 @@ export interface BtcApis {
   getBtcBlockByHash(blockHash: string): Promise<BtcApiBlock>;
   getBtcBlockHeaderByHash(blockHash: string): Promise<BtcApiBlockHeader>;
   getBtcBlockHashByHeight(blockHeight: number): Promise<BtcApiBlockHash>;
-  getBtcBlockTransactionIdsByHash(blockHash: string): Promise<BtcApiBlockTransactionIds>;
+  // The block hash is a string; a number is still accepted for compatibility, as the parameter was typed as one
+  getBtcBlockTransactionIdsByHash(blockHash: string | number): Promise<BtcApiBlockTransactionIds>;
   getBtcRecommendedFeeRates(): Promise<BtcApiRecommendedFeeRates>;
   getBtcBalance(address: string, params?: BtcApiBalanceParams): Promise<BtcApiBalance>;
   getBtcUtxos(address: string, params?: BtcApiUtxoParams): Promise<BtcApiUtxo[]>;
@@ -85,9 +86,16 @@ export interface BtcApiUtxo {
   status: {
     confirmed: boolean;
     block_height: number;
-    // The service may return only the block height of a confirmed UTXO
-    block_hash?: string;
-    block_time?: number;
+    /**
+     * May be missing: the service may return only the block height of a confirmed UTXO, so check it before use.
+     * It stays required in the type for compatibility with 0.7.x, and becomes optional in the next breaking version.
+     */
+    block_hash: string;
+    /**
+     * May be missing: the service may return only the block height of a confirmed UTXO, so check it before use.
+     * It stays required in the type for compatibility with 0.7.x, and becomes optional in the next breaking version.
+     */
+    block_time: number;
   };
 }
 

@@ -7,7 +7,10 @@ import {
   createSendUtxosBuilder,
   getAddressType,
 } from '../src';
-import { BtcApiTransaction } from '@rgbpp-sdk/service';
+import { BtcApiTransaction, BtcApiUtxo } from '@rgbpp-sdk/service';
+
+// The status of a confirmed UTXO as the service returns it: without block_hash and block_time, which the type requires
+const confirmedStatus = { confirmed: true, block_height: 1 } as BtcApiUtxo['status'];
 
 // These tests query the public BTC assets service
 describe('DataSource', { retry: 3, timeout: 30000 }, () => {
@@ -38,7 +41,7 @@ describe('DataSource', { retry: 3, timeout: 30000 }, () => {
     const txid = 'ab'.repeat(32);
     const spy = vi
       .spyOn(source.service, 'getBtcUtxos')
-      .mockResolvedValue([{ txid: form(txid), vout: 0, value: 100000, status: { confirmed: true, block_height: 1 } }]);
+      .mockResolvedValue([{ txid: form(txid), vout: 0, value: 100000, status: confirmedStatus }]);
     try {
       const utxos = await source.getUtxos(address);
       expect(utxos.map((utxo) => utxo.txid)).toEqual([txid]);
@@ -64,7 +67,7 @@ describe('DataSource', { retry: 3, timeout: 30000 }, () => {
   ])('getUtxos() rejects a txid with %s instead of repairing it', async (_, txid) => {
     const spy = vi
       .spyOn(source.service, 'getBtcUtxos')
-      .mockResolvedValue([{ txid, vout: 0, value: 100000, status: { confirmed: true, block_height: 1 } }]);
+      .mockResolvedValue([{ txid, vout: 0, value: 100000, status: confirmedStatus }]);
     try {
       await expect(source.getUtxos('tb1qn5kgn70tpwsw4nuxrch8l7qa9nqn4fahxgzjg6')).rejects.toHaveProperty(
         'code',
@@ -174,7 +177,7 @@ describe('DataSource', { retry: 3, timeout: 30000 }, () => {
     ])('with a UTXO returned twice, %s', (_, form) => {
       const txidA = 'aa'.repeat(32);
       const txidB = 'bb'.repeat(32);
-      const status = { confirmed: true, block_height: 1 };
+      const status = confirmedStatus;
       const rows = [
         { txid: txidA, vout: 0, value: 2000, status },
         { txid: form(txidA), vout: 0, value: 2000, status },
@@ -262,7 +265,7 @@ describe('DataSource', { retry: 3, timeout: 30000 }, () => {
       'excludeUtxos ignores the case and the 0x prefix of the txid, with a source returning it %s',
       async (_, form) => {
         const txid = 'ab'.repeat(32);
-        const status = { confirmed: true, block_height: 1 };
+        const status = confirmedStatus;
         const spy = vi
           .spyOn(source.service, 'getBtcUtxos')
           .mockResolvedValue(

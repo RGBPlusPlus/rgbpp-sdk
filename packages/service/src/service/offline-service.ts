@@ -148,7 +148,7 @@ export class OfflineBtcAssetsDataSource extends BtcAssetsApi {
     return Promise.reject(new OfflineBtcAssetsDataSourceError(ErrorCodes.OFFLINE_DATA_SOURCE_METHOD_NOT_AVAILABLE));
   }
 
-  getBtcBlockTransactionIdsByHash(blockHash: string) {
+  getBtcBlockTransactionIdsByHash(blockHash: string | number) {
     return Promise.reject(new OfflineBtcAssetsDataSourceError(ErrorCodes.OFFLINE_DATA_SOURCE_METHOD_NOT_AVAILABLE));
   }
 

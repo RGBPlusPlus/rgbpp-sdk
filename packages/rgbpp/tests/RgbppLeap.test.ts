@@ -27,7 +27,11 @@ import {
 import { bytes } from '@ckb-lumos/codec';
 import { blockchain } from '@ckb-lumos/base';
 import { scriptToAddress } from '@nervosnetwork/ckb-sdk-utils';
+import { BtcApiUtxo } from '@rgbpp-sdk/service';
 import { btcNetworkType, btcSource, ckbCollector, isMainnet } from './shared/env';
+
+// The status of a confirmed UTXO as the service returns it: without block_hash and block_time, which the type requires
+const confirmedStatus = { confirmed: true, block_height: 1 } as BtcApiUtxo['status'];
 
 describe('RGB++ output binding', () => {
   // One BTC UTXO of the sender holds a target xUDT cell and two cells of another xUDT
@@ -136,7 +140,7 @@ describe('RGB++ output binding', () => {
           txid: 'bb'.repeat(32),
           vout: 0,
           value: 100000,
-          status: { confirmed: true, block_height: 1 },
+          status: confirmedStatus,
         },
       ]);
 
@@ -203,7 +207,7 @@ describe('RGB++ output binding', () => {
     );
     vi.spyOn(btcSource, 'getPaymasterOutput').mockResolvedValue(paymaster);
     vi.spyOn(btcSource.service, 'getBtcUtxos').mockResolvedValue([
-      { txid: 'bb'.repeat(32), vout: 0, value: 100000, status: { confirmed: true, block_height: 1 } },
+      { txid: 'bb'.repeat(32), vout: 0, value: 100000, status: confirmedStatus },
     ]);
 
     const { ckbRawTx, commitment, needPaymasterCell } = await genBtcTransferCkbVirtualTx({

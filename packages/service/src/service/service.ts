@@ -63,7 +63,7 @@ export class BtcAssetsApi extends BtcAssetsApiBase implements BtcApis, RgbppApis
     return this.request<BtcApiBlockHash>(`/bitcoin/v1/block/height/${height}`);
   }
 
-  getBtcBlockTransactionIdsByHash(blockHash: string) {
+  getBtcBlockTransactionIdsByHash(blockHash: string | number) {
     return this.request<BtcApiBlockTransactionIds>(`/bitcoin/v1/block/${blockHash}/txids`);
   }
 
